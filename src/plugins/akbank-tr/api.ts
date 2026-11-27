@@ -228,7 +228,7 @@ export class AkbankApi {
       clientUID: this.identity.clientUid,
       deviceOs: `ANDROID 15|V${APP_VERSION}|${model}|TR|${createDeviceNonce(this.identity.clientUid)}|${this.identity.model}`,
       isCracked: '0',
-      userAgent: `Mozilla/5.0 (Linux; Android 15; ${this.identity.model}) AppleWebKit/537.36 Mobile Safari/537.36`,
+      userAgent: createUserAgent(this.identity.model),
       channelType,
       deviceType: 'SMARTPHONE',
       carrier: '',
@@ -266,6 +266,13 @@ export function createDeviceIdentity (): DeviceIdentity {
     clientUid: generateUUID().replace(/-/g, '').slice(0, 16).toLowerCase(),
     model: normalizeDeviceModel(ZenMoney.device?.model)
   }
+}
+
+const WEBVIEW_CHROME_VERSION = '158.0.0.0'
+
+// Android WebView user agent, the kind the official app sends for the same field.
+function createUserAgent (model: string): string {
+  return `Mozilla/5.0 (Linux; Android 15; ${model}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${WEBVIEW_CHROME_VERSION} Mobile Safari/537.36`
 }
 
 function normalizeDeviceModel (value: unknown): string {

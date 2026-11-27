@@ -1,4 +1,5 @@
 import { fetch as fetchNetwork, FetchFunc } from '../../common/network'
+import { generateUUID } from '../../common/utils'
 import { getOptArray, getOptBoolean, getOptString } from '../../types/get'
 import { createCrystalHeader } from './crypto'
 import { AuthSession, DeviceIdentity } from './types'
@@ -83,6 +84,10 @@ export class AkbankFetchApi {
   private readonly fetch: FetchFunc
   private tokenSessionId?: string
 
+  // The official app never sends a request without a session id: it generates one before the
+  // first login (StorageDataModel.getTokenSessionId, app 4.72.0); the bank's tokenSessionID replaces it.
+  private readonly preLoginSessionId = generateUUID().replace(/-/g, '5').toUpperCase()
+
   constructor (options: {
     identity: DeviceIdentity
     fetch?: FetchFunc
@@ -108,9 +113,9 @@ export class AkbankFetchApi {
       coordinates: null,
       isBusy: false,
       isNativeFlag: 'true',
-      language: 'TR',
+      language: 'tr-TR',
       NextTransactionUrl: path,
-      tokenSessionId: this.tokenSessionId ?? null,
+      tokenSessionId: this.getSessionId(),
       ...fields,
       input: null
     }
@@ -127,7 +132,7 @@ export class AkbankFetchApi {
       OS: 'Android',
       OSVersion: '15'
     }
-    if (this.tokenSessionId !== undefined) headers['X-Akbank-Session-Id'] = this.tokenSessionId
+    headers['X-Akbank-Session-Id'] = this.getSessionId()
     if (options.emptyLoginHeader === true) headers.login_header = '""'
     if (options.crystalHeader === true) headers.crystalKyberEncryptionKey = createCrystalHeader(innerRequest)
 
@@ -163,6 +168,10 @@ export class AkbankFetchApi {
     const token = getOptString(response.body, 'tokenSessionID') ?? getOptString(response.body, 'tokenSessionId')
     if (isNonBlank(token)) this.tokenSessionId = token
     return response.body
+  }
+
+  private getSessionId (): string {
+    return this.tokenSessionId ?? this.preLoginSessionId
   }
 
   getTokenSessionId (): string {
