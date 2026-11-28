@@ -2,7 +2,7 @@ import { convertTransactions } from '../../../converters'
 import { GetAccountTransactionsResponse, GetTransactionDetailsResponse } from '../../../models'
 
 function makeOther (
-  { currency, debit, description }: { currency: string, debit: number, description: string },
+  { currency, debit, description, type = 'Other' }: { currency: string, debit: number, description: string, type?: string },
   details: Partial<GetTransactionDetailsResponse>
 ): GetAccountTransactionsResponse {
   return {
@@ -19,7 +19,7 @@ function makeOther (
     Description: description,
     Note: '<string[6]>',
     ValueDate: '2024-01-25T00:00:00',
-    TransactionType: 'Other',
+    TransactionType: type,
     Details: {
       s_Note_st: description,
       c_CurrencyCode_tx: null,
@@ -89,6 +89,21 @@ describe('Other transactions', () => {
     expect(convertTransactions([transaction])[0].movements).toEqual([
       { id, account: { id: '265050000065879810RSD' }, invoice: null, sum: -20000, fee: 0 },
       { id, account: { type: 'cash', instrument: 'RSD', syncIds: null, company: null }, invoice: null, sum: 20000, fee: 0 }
+    ])
+  })
+
+  it.each([
+    ['PmtDom with payment code 190', 'PmtDom', 'RSD', 80000, 'SMART ATM - Isplata', { s_PaymentBasis: 190, DebtorAccount: '265050000065879810' }],
+    ['Cash', 'Cash', 'EUR', 1100, 'Isplata sa avista deviznog depozita f.l.', { s_PaymentBasis: 897 }]
+  ])('converts SMART ATM withdrawal as %s to cash withdrawal', (_, type, currency, debit, description, details) => {
+    const [transaction] = convertTransactions([makeOther({ currency, debit, description, type }, {
+      ...details,
+      s_Note_st: 'SMART ATM - <string[6]>, <string[24]>. Gotovinska isplata sa računa <string[18]>'
+    })])
+    expect(transaction).toMatchObject({ merchant: { fullTitle: description } })
+    expect(transaction.movements).toEqual([
+      { id, account: { id: '265050000065879810' + currency }, invoice: null, sum: -debit, fee: 0 },
+      { id, account: { type: 'cash', instrument: currency, syncIds: null, company: null }, invoice: null, sum: debit, fee: 0 }
     ])
   })
 })
