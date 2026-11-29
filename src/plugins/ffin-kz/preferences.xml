@@ -2,8 +2,9 @@
 <PreferenceScreen>
     <EditTextPreference
         key="startDate"
-        title="С какой даты загружать операции"
-        dialogTitle="С какой даты загружать операции"
+        title="Дата начала истории"
+        dialogTitle="Дата начала истории"
+        dialogMessage="При импорте загружается весь период выбранной PDF-выписки."
         positiveButtonText="ОК"
         negativeButtonText="Отмена"
         inputType="date"

@@ -44,6 +44,18 @@ export interface ConvertedTransaction {
   statementUid: string
 }
 
+export interface StatementEntry {
+  rowFingerprint: string
+  ownTransferRate?: number | null
+  transaction: Transaction
+}
+
+export interface ParsedStatement {
+  account: Account
+  transactions: StatementTransaction[]
+  balanceDate?: string
+}
+
 export interface ObjectWithAnyProps {
   [key: string]: unknown
 }

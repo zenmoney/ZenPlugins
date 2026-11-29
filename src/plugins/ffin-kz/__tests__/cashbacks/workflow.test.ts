@@ -2,11 +2,11 @@ import { AccountType, AccountOrCard, ScrapeFunc } from '../../../../types/zenmon
 import { UserInteractionError, TemporaryError } from '../../../../errors'
 import { assertCashbackPayload } from '../../../../common/cashback/validate'
 
-jest.mock('../../api', () => ({ parsePdfStatements: jest.fn(), getMobileExchangeRates: jest.fn() }))
+jest.mock('../../api', () => ({ parsePdfStatements: jest.fn() }))
 jest.mock('../../../../common/ui', () => ({ ui: { readLine: jest.fn(), alert: jest.fn() } }))
 
 const { scrape } = jest.requireActual<typeof import('../../index')>('../../index')
-const { parsePdfStatements, getMobileExchangeRates } = jest.requireMock<jest.Mocked<typeof import('../../api')>>('../../api')
+const { parsePdfStatements } = jest.requireMock<jest.Mocked<typeof import('../../api')>>('../../api')
 const { ui } = jest.requireMock<{ ui: jest.Mocked<typeof import('../../../../common/ui').ui> }>('../../../../common/ui')
 const { cashbackMonth, configureCashbacks, readCashbackSettings } = jest.requireActual<typeof import('../../cashback-api')>('../../cashback-api')
 
@@ -26,7 +26,6 @@ beforeEach(() => {
     saveData: jest.fn()
   } as unknown as typeof ZenMoney
   jest.mocked(parsePdfStatements).mockResolvedValue([{ account: card, transactions: [] }])
-  jest.mocked(getMobileExchangeRates).mockResolvedValue({ KZT: { buyRate: 1, sellRate: 1 } })
 })
 
 afterEach(() => {

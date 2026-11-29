@@ -19,7 +19,6 @@ describe('convertTransaction', () => {
       null
     ]
   ])('skips specific transactions', (rawTransaction, account, transaction) => {
-    const currencyRates = {}
-    expect(convertPdfStatementTransaction(rawTransaction, account, currencyRates)).toEqual(transaction)
+    expect(convertPdfStatementTransaction(rawTransaction, account)).toEqual(transaction)
   })
 })

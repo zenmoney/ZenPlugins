@@ -1,6 +1,6 @@
 import { generateUUID } from '../../common/utils'
-import { StatementTransaction, ObjectWithAnyProps } from './models'
-import { Account, AccountOrCard, AccountType, DepositOrLoan } from '../../types/zenmoney'
+import { StatementTransaction, ObjectWithAnyProps, ParsedStatement } from './models'
+import { AccountOrCard, AccountType, DepositOrLoan } from '../../types/zenmoney'
 import { openWebViewAndInterceptRequest } from '../../common/network'
 import { TemporaryError } from '../../errors'
 import { parsePdf } from '../../common/pdfUtils'
@@ -136,6 +136,17 @@ function moveMisplacedTailToNextLine (currentLine: string, nextLine: string): { 
   if (currentDate == null || currentDate !== nextDate) {
     return { currentLine, nextLine }
   }
+
+  // A deposit intake label can be printed on the preceding page, before its row.
+  const intakeLabel = /\s+(Прием вклада по договору)$/i.exec(currentLine)
+  const intakeRow = /^\d{2}\.\d{2}\.\d{4}\s+-\s*[\d.,]+\s*₸\s+KZT Другое(?= KZ[A-Z0-9]{15}KZT в сумме )/i.exec(nextLine)
+  if (intakeLabel != null && intakeRow != null && /^\d{2}\.\d{2}\.\d{4}\s+\+/.test(currentLine)) {
+    return {
+      currentLine: currentLine.slice(0, intakeLabel.index),
+      nextLine: `${intakeRow[0]} ${intakeLabel[1]}${nextLine.slice(intakeRow[0].length)}`
+    }
+  }
+
   if (!/^\d{2}\.\d{2}\.\d{4}\s+-/.test(currentLine) || !/^\d{2}\.\d{2}\.\d{4}\s+\+/.test(nextLine)) {
     return { currentLine, nextLine }
   }
@@ -223,69 +234,6 @@ function parseTransactions (text: string, statementUid: string): StatementTransa
   })
 }
 
-export interface ExchangeRate {
-  buyRate: number
-  sellRate: number
-}
-
-interface ExchangeRatesResponse {
-  success: boolean
-  message: string | null
-  data: {
-    cash: Array<Omit<ExchangeRate, 'buyRate' | 'sellRate'> & { buyRate: string, sellRate: string, buyCode: string, sellCode: string }>
-    mobile: Array<Omit<ExchangeRate, 'buyRate' | 'sellRate'> & { buyRate: string, sellRate: string, buyCode: string, sellCode: string }>
-    non_cash: Array<Omit<ExchangeRate, 'buyRate' | 'sellRate'> & { buyRate: string, sellRate: string, buyCode: string, sellCode: string }>
-  }
-  status: number
-}
-
-async function parseJsonResponse (response: Response): Promise<ExchangeRatesResponse | null> {
-  try {
-    if (typeof (response as unknown as { json?: unknown }).json === 'function') {
-      return await (response as unknown as { json: () => Promise<ExchangeRatesResponse> }).json()
-    }
-  } catch (e) {}
-  try {
-    const text = typeof (response as unknown as { text?: unknown }).text === 'function'
-      ? await (response as unknown as { text: () => Promise<string> }).text()
-      : (response as unknown as { text?: unknown }).text
-    if (typeof text === 'string' && text.trim() !== '') {
-      return JSON.parse(text) as ExchangeRatesResponse
-    }
-  } catch (e) {}
-  const body = (response as unknown as { body?: unknown }).body
-  if (body !== null && body !== undefined && typeof body === 'object') {
-    return body as ExchangeRatesResponse
-  }
-  return null
-}
-
-export async function getMobileExchangeRates (): Promise<Record<string, ExchangeRate>> {
-  const mobileRatesMap: Record<string, ExchangeRate> = {}
-
-  const response = await fetch('https://bankffin.kz/api/exchange-rates/getRates')
-  if (!response.ok) {
-    return mobileRatesMap
-  }
-  const json = await parseJsonResponse(response)
-  if (json == null) {
-    return mobileRatesMap
-  }
-  if (!json.success || !Array.isArray(json.data?.mobile) || json.data.mobile.length === 0) {
-    return mobileRatesMap
-  }
-
-  for (const rate of json.data.mobile) {
-    const key = `${rate.buyCode}_${rate.sellCode}`
-    mobileRatesMap[key] = {
-      buyRate: parseFloat(rate.buyRate.replace(',', '.')),
-      sellRate: parseFloat(rate.sellRate.replace(',', '.'))
-    }
-  }
-
-  return mobileRatesMap
-}
-
 export function parseSinglePdfString (text: string, statementUid?: string): { account: AccountOrCard, transactions: StatementTransaction[] } {
   const { accountId, balance } = parseAccountIdAndBalance(text)
   const rawAccount: AccountOrCard = {
@@ -327,6 +275,37 @@ export function splitCardStatements (text: string): string[] {
   return statements.length > 0 ? statements : [text]
 }
 
+function repairCardStatementPageBreaks (text: string): string {
+  const pageFooter = /Подлинность справки можете проверить\nпросканировав QR-код или перейдите по ссылке:\nhttps:\/\/bankffin\.kz\/ru\/check-receipt[^\n]*(?:\nАО "Фридом Банк Казахстан"\nБИК KSNVKZKA\nwww\.bankffin\.kz\nУправляющий директор\nАО «Фридом Банк Казахстан»\n[^\n]+)?/
+  const pages = text.split(pageFooter)
+
+  for (let i = 1; i < pages.length; i += 1) {
+    const nextPage = pages[i]
+    const firstRow = /^(\s*Дата\s+Сумма\s+Валюта\s+Операция\s+Детали\s+\d{2}\.\d{2}\.\d{4}\s+([+-])[\d.,]+\s*[$₸]\s+[A-Z]{3}\s+(Пополнение|Перевод|Покупка))[ \t]+([^\n]+)/.exec(nextPage)
+    if (firstRow == null) continue
+
+    const [, rowHeader, sign, operation, details] = firstRow
+    const precedingPage = pages[i - 1]
+    let precedingDetails: RegExpExecArray | null = null
+    if (sign === '+' && operation === 'Пополнение' && /^(?:NoKZ[A-Z0-9]{18}\s+от(?:\s|$)|\d{2}\.\d{2}\.\d{4}\.\s+Вкладчик:)/i.test(details)) {
+      precedingDetails = /\n(Перевод вклада по Договору(?:[ \t]*\nNoKZ[A-Z0-9]{18} от)?)[ \t\n]*$/i.exec(precedingPage)
+    } else if (sign === '+' && operation === 'Перевод' && /^договору (?:No|№)SRV-/i.test(details)) {
+      precedingDetails = /\n(Перевод валюты Freedom на счет[ \t]*\nKZ[A-Z0-9]{18}\. По)[ \t\n]*$/i.exec(precedingPage)
+    } else if (sign === '-' && operation === 'Покупка' && details.trim() === 'BY') {
+      precedingDetails = /COMTYPE:[ \t]*\nC2C\.(\n[^\n]+)[ \t\n]*$/.exec(precedingPage)
+    }
+
+    if (precedingDetails != null) {
+      // The first row's details can begin above the previous page's verification footer.
+      const detailsStart = precedingDetails.index + precedingDetails[0].indexOf(precedingDetails[1])
+      pages[i - 1] = precedingPage.slice(0, detailsStart)
+      pages[i] = `${rowHeader} ${precedingDetails[1].trim()} ${nextPage.slice(rowHeader.length).trimStart()}`
+    }
+  }
+
+  return pages.join('\n')
+}
+
 export function prepareCardStatementText (text: string): string {
   // Разделяем на части: Дата Сумма Валюта Операция Детали
   // Ищем первую строку, где начинается таблица с транзакциями (по заголовку "Дата Сумма Валюта Операция Детали")
@@ -340,8 +319,7 @@ export function prepareCardStatementText (text: string): string {
   // Обработка транзакций
   // Cначала разбиваем на строки по датам, затем чистим каждую строку отдельно
   // Удаляем служебный текст и заголовок таблицы
-  const cleanedTransactions = transactions
-    .replace(/Подлинность справки можете проверить\nпросканировав QR-код или перейдите по ссылке:\nhttps:\/\/bankffin\.kz\/ru\/check-receipt.*/g, '')
+  const cleanedTransactions = repairCardStatementPageBreaks(transactions)
     .replace(/^Дата\s+Сумма\s+Валюта\s+Операция\s+Детали\s*/gm, '')
 
   const flattenedTransactions = cleanedTransactions
@@ -514,7 +492,7 @@ async function showHowTo (): Promise<ObjectWithAnyProps> {
   return { shouldPickDocs: result }
 }
 
-export async function parsePdfStatements (): Promise<null | Array<{ account: Account, transactions: StatementTransaction[] }>> {
+export async function parsePdfStatements (): Promise<ParsedStatement[] | null> {
   await showHowTo()
   const blob = await ZenMoney.pickDocuments(['application/pdf'], true)
   if (blob.length === 0) {
@@ -528,18 +506,23 @@ export async function parsePdfStatements (): Promise<null | Array<{ account: Acc
     }
   }
   const pdfStrings = await readPdfTextsSequentially(blob)
-  const result = []
+  const result: ParsedStatement[] = []
   for (const textItem of pdfStrings) {
     if (!/Фридом Банк Казахстан/i.test(textItem)) {
       throw new TemporaryError('Похоже, это не выписка Freedom Bank KZ')
     }
     if (/Выписка по депозиту/i.test(textItem)) {
-      result.push(parseDepositPdfString(textItem))
+      const date = /Выписка по депозиту[^\n]*за период с \d{2}\.\d{2}\.\d{4} по (\d{2}\.\d{2}\.\d{4})/i.exec(textItem.trim())?.[1]
+      result.push({ ...parseDepositPdfString(textItem), balanceDate: date === undefined ? undefined : parseDateFromPdfText(date) })
       continue
     }
     const cardStatements = splitCardStatements(textItem)
     for (const cardStatementText of cardStatements) {
-      result.push(parseSinglePdfString(prepareCardStatementText(cardStatementText)))
+      const date = /^Дата:[ \t]*(\d{2}\.\d{2}\.\d{4})/m.exec(cardStatementText)?.[1]
+      result.push({
+        ...parseSinglePdfString(prepareCardStatementText(cardStatementText)),
+        balanceDate: date === undefined ? undefined : parseDateFromPdfText(date)
+      })
     }
   }
   return result

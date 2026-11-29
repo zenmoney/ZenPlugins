@@ -1,8 +1,8 @@
 import { flatten } from 'lodash'
-import { Movement, AccountType, Merchant, NonParsedMerchant } from '../../../types/zenmoney'
+import { Account, Movement, AccountType, Merchant, NonParsedMerchant } from '../../../types/zenmoney'
 import { ConvertedTransaction, StatementTransaction } from '../models'
-import { ExchangeRate } from '../api'
 import { createHash } from 'crypto'
+import { getOwnAccountTransferRate } from '../transferCleanup'
 
 export const transactionType = {
   INCOME: 'income',
@@ -82,25 +82,6 @@ function cleanMerchantTitle (text: string | null): string | null {
   return cleanedText.length > 0 ? cleanedText : null
 }
 
-function convertCurrency (currencyRates: Record<string, ExchangeRate>, amount: number, fromCurrency: string, toCurrency: string): number {
-  const rates: Record<string, ExchangeRate> = currencyRates
-  if (fromCurrency === toCurrency) {
-    return amount
-  }
-  const key = `${fromCurrency}_${toCurrency}`
-  const reverseKey = `${toCurrency}_${fromCurrency}`
-
-  if (Object.prototype.hasOwnProperty.call(rates, key) && rates[key] !== undefined) {
-    // Покупаем toCurrency за fromCurrency, используем sellRate
-    return amount * rates[key].sellRate
-  }
-  if (Object.prototype.hasOwnProperty.call(rates, reverseKey) && rates[reverseKey] !== undefined) {
-    // Продаём toCurrency за fromCurrency, используем buyRate
-    return amount / rates[reverseKey].buyRate
-  }
-  throw new Error(`Нет курса для конвертации из ${fromCurrency} в ${toCurrency}`)
-}
-
 function generateTransactionId (date: string, sum: string | null, description: string | null): string {
   const hash = createHash('sha1')
   hash.update(`${date}_${sum ?? ''}_${description ?? ''}`)
@@ -108,7 +89,14 @@ function generateTransactionId (date: string, sum: string | null, description: s
 }
 
 function parseNumber (value: string): number {
-  return parseFloat(value.replace(',', '.').replace(/[^\d.-]/g, ''))
+  const numericText = value.replace(/[^\d.,+-]/g, '')
+  // Card statement preprocessing can leave thousands separators in the text used for the movement ID.
+  const normalized = /^[+-]?\d+(?:,\d{3})+\.\d+$/.test(numericText)
+    ? numericText.replace(/,/g, '')
+    : numericText.replace(',', '.')
+  const amount = Number(normalized)
+  assert(normalized !== '' && Number.isFinite(amount), 'Invalid statement amount')
+  return amount
 }
 
 function normalizeDepositContractTransferSum (sum: number, sourceIsDeposit: boolean, fullText: string, isDepositContractTransfer: boolean): number {
@@ -267,34 +255,33 @@ function cleanLocationPoint (text: string, hasLocation: boolean): string {
   return result
 }
 
-export function convertPdfStatementTransaction (rawTransaction: StatementTransaction, rawAccount: { id: string, instrument: string }, currencyRates: Record<string, ExchangeRate>): ConvertedTransaction | null {
-  let sum = parseNumber(rawTransaction.amount)
-  if (sum === 0.0) {
+export function convertPdfStatementTransaction (
+  rawTransaction: StatementTransaction,
+  rawAccount: { id: string, instrument: string, type?: string },
+  accounts: readonly Account[] = []
+): ConvertedTransaction | null {
+  const statementSum = parseNumber(rawTransaction.amount)
+  if (statementSum === 0) {
     return null
   }
   const instrument = detectInstrument(rawTransaction, rawAccount)
-
-  let invoice = rawTransaction.originalAmount !== null
-    ? { sum: parseNumber(rawTransaction.originalAmount), instrument }
-    : null
-
-  if (invoice !== null && invoice.instrument === rawAccount.instrument) {
-    // Amount already in account currency; keep as-is and drop invoice
-    sum = invoice.sum
-    invoice = null
-  } else if (invoice !== null) {
-    sum = convertCurrency(currencyRates, sum, invoice.instrument, 'KZT')
-  }
-
-  if ((invoice != null) && invoice.sum === sum && instrument === rawAccount.instrument) {
-    invoice = null
-  }
-
-  const merchantFullTitle = cleanMerchantTitle(rawTransaction.description)
-  const sourceIsDeposit = isDepositSourceAccount(rawAccount as { id: string, type?: string })
+  const sourceIsDeposit = isDepositSourceAccount(rawAccount)
   const fullText = `${rawTransaction.description ?? ''} ${rawTransaction.originString}`
   const isDepositContractTransfer = isDepositContractTransferText(fullText)
-  sum = normalizeDepositContractTransferSum(sum, sourceIsDeposit, fullText, isDepositContractTransfer)
+  const isOwnAccountTransfer = getOwnAccountTransferRate(rawTransaction.description) !== undefined
+  const parsedType = parseTransactionType(rawTransaction.originString) ?? (isDepositContractTransfer ? transactionType.TRANSFER : null)
+  const isTransfer = isOwnAccountTransfer || parsedType === transactionType.TRANSFER
+  const isCashOperation = parsedType === transactionType.CASH
+
+  const amount = normalizeDepositContractTransferSum(
+    rawTransaction.originalAmount === null ? statementSum : parseNumber(rawTransaction.originalAmount),
+    sourceIsDeposit, fullText, isDepositContractTransfer
+  )
+  // A foreign-currency card row only shows the operation amount.
+  const invoice = rawTransaction.originalAmount !== null && instrument !== rawAccount.instrument ? { sum: amount, instrument } : null
+  const sum = invoice === null ? amount : null
+
+  const merchantFullTitle = cleanMerchantTitle(rawTransaction.description)
 
   const baseMovement: Movement = {
     id: generateTransactionId(rawTransaction.date, rawTransaction.originalAmount, merchantFullTitle),
@@ -305,19 +292,20 @@ export function convertPdfStatementTransaction (rawTransaction: StatementTransac
   }
   console.log('ID транзакции:', baseMovement.id, 'Исходная сумма:', rawTransaction.originalAmount, 'Описание:', merchantFullTitle)
 
-  let parsedType = parseTransactionType(rawTransaction.originString)
-  if (parsedType === null && isDepositContractTransfer) {
-    parsedType = transactionType.TRANSFER
-  }
   if (parsedType === null) {
     console.warn('Unknown transaction type for', rawTransaction.originString)
   }
-  let movements: [Movement] | [Movement, Movement]
-
-  if (parsedType !== null && [transactionType.CASH, transactionType.TRANSFER].includes(parsedType)) {
-    movements = [baseMovement, buildCounterMovement(parsedType, rawTransaction, instrument, sum, sourceIsDeposit)]
-  } else {
-    movements = [baseMovement]
+  const depositSyncId = isDepositContractTransfer && !sourceIsDeposit ? extractDepositSyncId(rawTransaction) : null
+  const depositId = depositSyncId === null ? null : `${depositSyncId}${instrument}`
+  const isSelectedDeposit = depositSyncId !== null && accounts.some(account =>
+    account.type === AccountType.deposit && account.instrument === instrument &&
+    (account.id === depositId || account.syncIds.includes(depositSyncId)))
+  const hasForeignDepositCounter = depositId !== null && fullText.includes(depositId)
+  let movements: [Movement] | [Movement, Movement] = [baseMovement]
+  if (isCashOperation || (isTransfer && !isOwnAccountTransfer && (sum !== null || (hasForeignDepositCounter && !isSelectedDeposit)))) {
+    const counterSum = sum ?? invoice?.sum
+    assert(counterSum !== undefined, 'Missing statement amount for transfer counterpart')
+    movements = [baseMovement, buildCounterMovement(isCashOperation ? transactionType.CASH : transactionType.TRANSFER, rawTransaction, instrument, counterSum, sourceIsDeposit)]
   }
 
   let comment = null
@@ -335,7 +323,6 @@ export function convertPdfStatementTransaction (rawTransaction: StatementTransac
   const hold = rawTransaction.originString.includes('Сумма в обработке')
 
   let merchant: Merchant | NonParsedMerchant | null = null
-  const isCashOperation = parsedType === transactionType.CASH
   const isInterestPayout = ((rawTransaction.description ?? '').toLowerCase().includes('выплата процентов по вкладу') ||
     rawTransaction.originString.toLowerCase().includes('выплата процентов по вкладу'))
 
