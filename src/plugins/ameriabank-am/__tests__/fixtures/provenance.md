@@ -151,3 +151,20 @@ Bootloader session. The bank reported `flowDirection: "EXPENSE"` for the closed
 debit card account omitted from `/api/accounts-and-cards`, while `creditAccountNumber`
 pointed to an active current account. Account numbers, UUID, beneficiary name, amount
 and shifted timestamp use public-safe replacements consistent with `capture.json`.
+
+The empty exchange document cases in `converters/transactions/innerTransfer.test.ts`
+come from a local Bootloader session on 2026-11-29 (Android application 26.10, build
+1113). They retain one complete approved `exchange` history record, the complete
+`/api/transactions/{id}` `data.transaction` object returned for it with
+`document: []`, and the complete settled `account:credit` entry from
+`/api/events/settled/{cardId}` of the credited USD card. The web application's
+`/api/history/{id}` detail and its exchange screen showed only the debited AMD
+amount for the same operation. The card credit has the same account and the same
+second as the exchange; two further exchanges from the same session paired the
+same way at one rate. Account numbers, the card ID, UUIDs, the operation and card
+posting references, the beneficiary name (masked in the history checkpoint) and the
+gateway street/city text use consistent public-safe replacements. Both amounts use
+a replacement pair at a replacement rate, and all timestamps share one fixed shift
+with the display day fields following it; the exact-second match between the
+exchange and the card posting is preserved. Every source field is retained. No
+authentication state or raw capture is included.
