@@ -38,7 +38,7 @@ export async function fetchClientAuthorization (): Promise<string> {
 
 /** Start a fresh authorization session with independently generated state and nonce. */
 export async function fetchAuthorizationPage (state: string, nonce: string): Promise<string> {
-  const query = encodedQuery({ client_id: 'banqr-online', redirect_uri: 'https://myameria.am/', state, response_mode: 'fragment', response_type: 'code', scope: 'openid', nonce, kc_locale: 'en' })
+  const query = encodedQuery({ client_id: 'banqr-online', redirect_uri: 'https://myameria.am/', state, response_mode: 'fragment', response_type: 'code', scope: 'openid offline_access', nonce, kc_locale: 'en' })
   const response = await fetch(`https://account.myameria.am/auth/realms/ameria/protocol/openid-connect/auth?${query}`, {
     redirect: 'manual', sanitizeRequestLog: maskLog, sanitizeResponseLog: privateBodyLog
   })
