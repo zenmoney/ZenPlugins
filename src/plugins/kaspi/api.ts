@@ -298,8 +298,11 @@ function parseCertificateTransactions (text: string, statementUid: string): Stat
   const body = table[1].replace(/^(?:Приложение к Справке\s+No\d+[^\r\n]*|АО[ \t]+«Kaspi Bank»,[^\r\n]*)$/gm, '').trim()
   if (body === '') return []
   return body.split(/\r?\n(?=\d{2}\.\d{2}\.\d{2}\s)/).map(row => {
-    // A page break, a wrapped operation type or a foreign amount may separate the columns.
-    const originString = row.trim().replace(/\s+/g, ' ')
+    // When the operation column wraps beneath the detail column, rejoin its label before flattening the row.
+    const originString = row.trim()
+      .replace(/^(.*?₸[ \t]+Перевод на свой)([ \t]{2,}\S[^\r\n]*)\r?\n[ \t]*счет[ \t]*$/m, '$1 счет$2')
+      .replace(/^(.*?₸[ \t]+Поступление со)([ \t]{2,}\S[^\r\n]*)\r?\n[ \t]*своего счета[ \t]*$/m, '$1 своего счета$2')
+      .replace(/\s+/g, ' ')
     const fields = /^(\d{2}\.\d{2}\.\d{2}) ([+-] *[\d ]+,\d{2}) ₸ (?:\( *([+-]) *([\d ]+,\d{2}) ([A-Z]{3})\) )?(?:Перевод на свой счет|Поступление со своего счета|Зачисление кредита|Покупка|Пополнение|Перевод|Разное|Снятие) (.+)$/.exec(originString)
     assert(fields !== null, 'Unrecognized transaction in Kaspi balance certificate')
     return {
@@ -370,14 +373,10 @@ export function parseSinglePdfString (text: string, statementUid?: string): { ac
     endDate: accountType === 'deposit' ? getDepositEndDate(text) : null
   }
   const rawTransactions = parseTransactions(text, accountType, statementUid ?? generateUUID())
-  const parsedContent = {
+  return {
     account: rawAccount,
     transactions: rawTransactions
   }
-  if (typeof statementUid !== 'string') {
-    console.log('Pdf successfully parsed', parsedContent)
-  }
-  return parsedContent
 }
 
 export async function readPdfTextsSequentially (
@@ -445,12 +444,13 @@ export async function parsePdfStatements (): Promise<null | Array<{ account: Sta
   const pdfStrings = await readPdfTextsSequentially(blob)
   const result = []
   for (const textItem of pdfStrings) {
-    console.log(textItem)
     if (!isKaspiStatement(textItem)) {
       throw new TemporaryError('Похоже, это не выписка Kaspi')
     }
     try {
-      result.push(parseSinglePdfString(textItem))
+      const statement = parseSinglePdfString(textItem)
+      console.log('Parsed Kaspi statement', { type: statement.account.type, transactions: statement.transactions.length })
+      result.push(statement)
     } catch (e) {
       console.error(e)
       throw e
