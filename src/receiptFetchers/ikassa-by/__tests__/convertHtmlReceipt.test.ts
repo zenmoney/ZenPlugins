@@ -1,3 +1,4 @@
+import kravt from './convertHtmlReceipt-08.html'
 import detmir from './convertHtmlReceipt-06.html'
 import triCeny from './convertHtmlReceipt-07.html'
 import cloudReceipt from './convertHtmlReceipt-03.html'
@@ -263,5 +264,33 @@ test('uses the fiscal merchant after the point-of-sale header and keeps VAT out 
       { name: 'Дисконтная карта "Дисконт"', quantity: '1', unitPrice: '0.99', totalAmount: '0.99', adjustments: [{ kind: 'tax', name: 'НДС', percent: '20', amount: '0.17' }] }
     ],
     payments: [{ method: 'card', amount: '18.89' }]
+  })
+})
+
+// mail_inbound 240039, build 13. Complete public receipt with the telemetry token masked.
+test('preserves other tender alongside the card payment and fully discounted items', () => {
+  expect(convertReceipt(kravt)).toEqual({
+    completeness: 'full',
+    id: 'CC427D2DB644846E0719213C',
+    issuedAt: { date: '2026-11-28', time: '11:48:27' },
+    currency: 'BYN',
+    operation: 'unknown',
+    originalTotalAmount: '317.69',
+    totalAmount: '317.69',
+    merchant: {
+      name: 'Общество с ограниченной ответственностью "Кравт" Сетевой магазин  "КРАВТ", ТЦ "Дана Молл"',
+      address: 'г. Минск УЛ. ПЕТРА МСТИСЛАВЦА, 11/пом224-225',
+      identifiers: [{ value: '100149474', countryCode: 'BY', scheme: 'UNP' }]
+    },
+    items: [
+      { name: 'CLS-RIGENERA - SMOOTHING ANTI-WRINKLE NOURISHING CREAM 50 ml', quantity: '1', unitPrice: '165.99', totalAmount: '165.99', adjustments: [{ kind: 'tax', name: 'НДС', percent: '20', amount: '27.67' }] },
+      { name: 'DDP-LISCIOSPAGHETTO - PLUMPING SERUM 150 ML', quantity: '1', unitPrice: '63.91', totalAmount: '63.91', adjustments: [{ kind: 'tax', name: 'НДС', percent: '20', amount: '10.65' }] },
+      { name: 'ALAMA-REPAIR EF RESTRUCTURING SHAMPOO FOR DAMAGED AND BRITTLE HAIR 500 ML', quantity: '1', originalUnitPrice: '32.4', originalTotalAmount: '32.4', unitPrice: '21.06', totalAmount: '21.06', adjustments: [{ kind: 'discount', amount: '-11.34' }, { kind: 'tax', name: 'НДС', percent: '20', amount: '3.51' }] },
+      { name: 'ALAMA-REPAIR EF RESTRUCTURING CONDITIONER FOR DAMAGED AND BRITTLE HAIR 300 ML', quantity: '1', unitPrice: '27.41', totalAmount: '27.41', adjustments: [{ kind: 'tax', name: 'НДС', percent: '20', amount: '4.57' }] },
+      { name: 'ALAMA-REPAIR CONDITIONER FOR DAMAGED AND BRITTLE HAIR 100 ML', quantity: '1', originalUnitPrice: '4.17', originalTotalAmount: '4.17', unitPrice: '0', totalAmount: '0', adjustments: [{ kind: 'discount', amount: '-4.17' }, { kind: 'tax', name: 'НДС', percent: '20', amount: '0' }] },
+      { name: 'ALAMA-REPAIR EF RESTRUCTURING MASK FOR DAMAGED AND BRITTLE HAIR 500 ML', quantity: '1', unitPrice: '39.32', totalAmount: '39.32', adjustments: [{ kind: 'tax', name: 'НДС', percent: '20', amount: '6.55' }] },
+      { name: 'Пробник-NOAH-2.2 RESTRUCTURING CREAM 15', quantity: '1', originalUnitPrice: '0.64', originalTotalAmount: '0.64', unitPrice: '0', totalAmount: '0', adjustments: [{ kind: 'discount', amount: '-0.64' }, { kind: 'tax', name: 'НДС', percent: '20', amount: '0' }] }
+    ],
+    payments: [{ method: 'other', name: 'Др. способами', amount: '300' }, { method: 'card', amount: '17.69' }]
   })
 })

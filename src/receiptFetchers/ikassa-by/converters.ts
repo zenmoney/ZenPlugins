@@ -126,8 +126,12 @@ function convertHtmlReceipt (html: string): Receipt {
         itemDiscountTotal = undefined
         continue
       }
-      const payment = line.match(/^(Банк\. пл\. картой|Наличными):\s+(-?\d+\.\d+)$/)
+      const payment = line.match(/^(Банк\. пл\. картой|Наличными|Др\. способами):\s+(-?\d+\.\d+)$/)
       assert(payment !== null, 'Unsupported receipt settlement line', { line: index })
+      if (payment[1] === 'Др. способами') {
+        payments.push({ method: 'other', name: payment[1], amount: decimal(payment[2]) })
+        continue
+      }
       const method = payment[1] === 'Наличными' ? 'cash' : 'card'
       let amount = decimal(payment[2])
       const change = method === 'cash' ? rows[index + 1]?.match(/^Сдача:\s+(\d+\.\d+)$/) : undefined
