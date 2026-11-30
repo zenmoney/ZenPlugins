@@ -1,3 +1,4 @@
+import fetchMock from 'fetch-mock'
 import { createDateIntervals, fetchAccounts, fetchFullTransactions, parseAccountTransactionsHtml, parseFullTransactionsHtml, parseLatestOperations, parseLatestOperationsHtml } from '../api'
 
 function makeNetworkResponse (body, url = 'https://stb24.by/api/sou/admin/xml') {
@@ -89,6 +90,19 @@ describe('fetchAccounts', () => {
 })
 
 describe('fetchFullTransactions', () => {
+  // mail_inbound 240487, build 80. Only the bank's statement boundary is relevant.
+  it('stops when the last available statement day precedes the requested interval', async () => {
+    const url = 'https://stb24.by/api/sou/admin/xml'
+    fetchMock.post(url, '<BS_Response><Error><ErrorLine Idx="1">Окончание периода - допустимый диапазон значений [ .. 27.11.2026]</ErrorLine></Error></BS_Response>')
+    try {
+      await expect(fetchFullTransactions('session', { transactionsAccId: 'account' },
+        new Date(2026, 10, 28), new Date(2026, 10, 28))).resolves.toEqual([])
+      expect(fetchMock.calls(url)).toHaveLength(1)
+    } finally {
+      fetchMock.restore()
+    }
+  })
+
   it('fetches a statement returned as ExecuteAction.URL', async () => {
     const statementUrl = 'https://stb24.by/sou/file/temp/CardStatment-test.html'
     const html = '<html><body>statement</body></html>'

@@ -51,9 +51,9 @@ async function fetchApi (url, xml, options, predicate = () => true, error = (mes
     if (res.BS_Response.Error.ErrorLine === 'Нет данных для отчёта') {
       return null
     }
-    if (res.BS_Response.Error.ErrorLine.includes('Окончание периода - допустимый диапазон значений')) {
-      // return the last available date to parse transactions
-      return res.BS_Response.Error.ErrorLine.match(/\d{2}.\d{2}.\d{4}/)[0]
+    const endLimit = res.BS_Response.Error.ErrorLine.match(/^Окончание периода - допустимый диапазон значений \[\s*\.\.\s*(\d{2}\.\d{2}\.\d{4})\]$/)
+    if (endLimit) {
+      return endLimit[1]
     }
     if (res.BS_Response.Error.ErrorLine.includes('Окончание периода - неверная длина')) {
       return null
@@ -252,9 +252,14 @@ export async function fetchFullTransactions (sid, account, fromDate, toDate = ne
   // file and some intervals would be lost.
   for (const date of dates) {
     let response = await getTransactions(account.transactionsAccId, transactionDate(date[0]), transactionDate(date[1]), sid)
-    // if the response is failed by incorrect toDate we're recalculating it
-    if (/\d{2}.\d{2}.\d{4}/.test(response)) {
+    if (typeof response === 'string') {
+      const [day, month, year] = response.split('.').map(Number)
+      const lastAvailableDay = new Date(year, month - 1, day)
+      console.assert(lastAvailableDay.getFullYear() === year && lastAvailableDay.getMonth() === month - 1 &&
+        lastAvailableDay.getDate() === day, 'Invalid statement end date')
+      if (lastAvailableDay < date[0]) break
       response = await getTransactions(account.transactionsAccId, transactionDate(date[0]), response, sid)
+      console.assert(typeof response !== 'string', 'Bank rejected the adjusted statement interval')
     }
     if (!response) {
       continue
