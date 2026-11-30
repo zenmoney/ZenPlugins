@@ -445,11 +445,13 @@ function dateToTimestamp (value, fieldName) {
 }
 
 export async function fetchTransactions (session, fromDate, toDate) {
+  return fetchTransactionPages(session, dateToTimestamp(fromDate, 'fromDate'), dateToTimestamp(toDate, 'toDate'))
+}
+
+async function fetchTransactionPages (session, dateFrom, dateTo, verifyDates = false) {
   const transactions = []
   const seenPages = new Set()
   let offset = 0
-  const dateFrom = dateToTimestamp(fromDate, 'fromDate')
-  const dateTo = dateToTimestamp(toDate, 'toDate')
   while (true) {
     const page = await authorizedRequest(session, '/product/transactions', {
       method: 'POST',
@@ -464,11 +466,26 @@ export async function fetchTransactions (session, fromDate, toDate) {
       offset,
       actualType: page === null ? 'null' : typeof page
     })
+    if (verifyDates) {
+      console.assert(page.every(row => Number.isFinite(row.operationDate) && row.operationDate >= dateFrom && row.operationDate <= dateTo),
+        'UKRSIB history response ignored the narrower date interval')
+    }
     const signature = page.map(transaction => String(transaction?.id)).join('|')
-    console.assert(page.length < PAGE_SIZE || !seenPages.has(signature), 'UKRSIB transaction pagination repeated a full page', {
-      offset,
-      count: page.length
-    })
+    if (page.length >= PAGE_SIZE && seenPages.has(signature)) {
+      // Some responses exceed the requested count and ignore offset. Re-read the
+      // interval in disjoint ranges rather than treating the repeated page as the end.
+      const times = [...new Set(page.map(row => row.operationDate))].sort((left, right) => left - right)
+      const canSplit = page.length > PAGE_SIZE && times.length > 1 && dateFrom != null && dateTo != null &&
+        times.every(time => Number.isFinite(time) && time >= dateFrom && time <= dateTo)
+      console.assert(canSplit, 'UKRSIB transaction pagination repeated a full page', { offset, count: page.length })
+      const split = times[Math.floor(times.length / 2)]
+      const first = await fetchTransactionPages(session, dateFrom, split - 1, true)
+      const second = await fetchTransactionPages(session, split, dateTo, true)
+      const recovered = first.concat(second)
+      const ids = new Set(recovered.map(row => row.id))
+      console.assert(transactions.every(row => row.id != null && ids.has(row.id)), 'UKRSIB narrower history omitted previously reported operations')
+      return recovered
+    }
     seenPages.add(signature)
     transactions.push(...page)
     if (page.length < PAGE_SIZE) break

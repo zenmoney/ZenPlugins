@@ -52,6 +52,28 @@ describe('[model] UKRSIB pagination follows the official client page boundary', 
     })
   })
 
+  it('recovers all operations through date windows when the server ignores offset on an oversized page', async () => {
+    // Report 241174 (build 178) repeated 843 records at offset 843. Model the
+    // paging behavior with opaque operation IDs and the observed epoch-ms field.
+    const all = Array.from({ length: 844 }, (_, id) => ({
+      id,
+      operationDate: from.getTime() + Math.floor((to.getTime() - from.getTime()) * id / 843)
+    }))
+    fetchMock.post(url, (_url, options) => {
+      const { dateFrom, dateTo, offset } = JSON.parse(String(options.body)) as Record<string, number>
+      if (dateFrom === from.getTime() && dateTo === to.getTime()) return all.slice(0, 843)
+      return all.filter(row => row.operationDate >= dateFrom && row.operationDate <= dateTo).slice(offset, offset + 300)
+    })
+    await expect(fetchTransactions(session, from, to)).resolves.toEqual(all)
+  })
+
+  it('rejects the response when the service ignores the narrower dates too', async () => {
+    const page = Array.from({ length: 301 }, (_, id) => ({ id, operationDate: from.getTime() + id }))
+    fetchMock.post(url, page)
+    await expect(fetchTransactions(session, from, to)).rejects.toThrow('ignored the narrower date interval')
+    expect(fetchMock.calls(url)).toHaveLength(3)
+  })
+
   it('rejects repeated full pages instead of returning incomplete history', async () => {
     const page = Array.from({ length: 300 }, (_, index) => ({ id: `model-${index}` }))
     fetchMock.post(url, page)
