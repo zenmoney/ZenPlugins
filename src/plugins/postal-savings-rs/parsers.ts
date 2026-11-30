@@ -23,7 +23,7 @@ export function parseHiddenFields (body: string): Record<string, string> {
 export type LoginStep =
   | { kind: 'credentials' }
   | { kind: 'devices' }
-  | { kind: 'waiting', workItemId?: string }
+  | { kind: 'waiting', workItemId?: string, submit: Record<string, string> }
   | { kind: 'unknown' }
 
 // Where the push login is after a form was posted: still asking for the
@@ -33,7 +33,9 @@ export function parseLoginStep (body: string): LoginStep {
   const html = cheerio.load(body)
   const waiting = html('[data-utility="checkCallbackStatus"]')
   if (waiting.length > 0) {
-    return { kind: 'waiting', workItemId: waiting.attr('data-work-item-id') }
+    const name = waiting.attr('name')
+    assert(name !== undefined && name !== '', 'Missing push confirmation button name')
+    return { kind: 'waiting', workItemId: waiting.attr('data-work-item-id'), submit: { [name]: waiting.attr('value') ?? '' } }
   }
   if (html('#Devices_Id').length > 0) {
     return { kind: 'devices' }

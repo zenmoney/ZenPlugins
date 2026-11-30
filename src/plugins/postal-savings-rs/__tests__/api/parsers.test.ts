@@ -149,7 +149,7 @@ describe('login steps', () => {
     expect(parseLoginStep('<input type="text" name="Username_ID" id="Username_ID" /><input type="password" name="Password_ID" id="Password_ID" />')).toEqual({ kind: 'credentials' })
     expect(parseLoginStep('<input type="hidden" name="Devices_Id" id="Devices_Id" value="2386301414" />')).toEqual({ kind: 'devices' })
     expect(parseLoginStep('<input type="submit" style="display:none;" data-action-type="3" id="1" name="1" data-utility="checkCallbackStatus" data-period="1000" data-url="/webapp/Identity/Login/CallbackStatus" data-work-item-id="w1" />'))
-      .toEqual({ kind: 'waiting', workItemId: 'w1' })
+      .toEqual({ kind: 'waiting', workItemId: 'w1', submit: { 1: '' } })
     expect(parseLoginStep('<p>Molimo sačekajte</p>')).toEqual({ kind: 'unknown' })
   })
 

@@ -1,4 +1,4 @@
-import { fetch, FetchResponse } from '../../common/network'
+import { fetch, FetchOptions, FetchResponse } from '../../common/network'
 import { delay } from '../../common/utils'
 import { BankMessageError, InvalidLoginOrPasswordError, TemporaryError } from '../../errors'
 import { AccountInfo, AccountTransaction, Preferences } from './models'
@@ -85,16 +85,26 @@ export async function fetchAuthorization ({ login, password }: Preferences): Pro
     await delay(PUSH_POLL_INTERVAL_MS)
   }
 
-  await postLoginForm({ ...parseHiddenFields(waiting), 1: '' })
+  const completed = await postLoginForm({ ...parseHiddenFields(waiting), ...waitingStep.submit })
+  if (parseLoginStep(completed).kind === 'credentials') {
+    throw new Error('The bank requested credentials again after push confirmation')
+  }
+}
+
+async function fetchProtectedPage (url: string, options?: FetchOptions): Promise<string> {
+  const response = await fetch(url, options)
+  if (response.url.split('?')[0] === baseUrl + 'Identity/Login') {
+    throw new Error('The bank redirected the request to the login page')
+  }
+  assert(response.ok, 'Unexpected HTTP status from online banking', { status: response.status })
+  assert(typeof response.body === 'string', 'Expected an online banking HTML page')
+  return response.body
 }
 
 export async function fetchAllAccounts (): Promise<AccountInfo[]> {
-  const response = await fetch(
-    baseUrl + 'Home/Accounts',
-    undefined
-  ) as FetchResponse & { body: string }
+  const html = await fetchProtectedPage(baseUrl + 'Home/Accounts')
 
-  const accountsInfo = parseAccountInfo(response.body)
+  const accountsInfo = parseAccountInfo(html)
 
   console.debug('fetchAccounts', sanitize(accountsInfo, false))
 
@@ -102,12 +112,9 @@ export async function fetchAllAccounts (): Promise<AccountInfo[]> {
 }
 
 export async function fetchVerificationToken (): Promise<string> {
-  const response = await fetch(
-    baseUrl + 'AccountData/Transactions/List',
-    undefined
-  ) as FetchResponse & { body: string }
+  const html = await fetchProtectedPage(baseUrl + 'AccountData/Transactions/List')
 
-  const token = parseRequestVerificationToken(response.body)
+  const token = parseRequestVerificationToken(html)
 
   console.debug('fetchVerificationToken', sanitize(token, true))
 
@@ -133,7 +140,7 @@ export async function fetchTransactions (
     formData.DateTo_ID = moment(toDate).format('DD/MM/YYYY')
   }
 
-  const response = await fetch(
+  const html = await fetchProtectedPage(
     baseUrl + 'AccountData/Transactions/List',
     {
       method: 'POST',
@@ -142,30 +149,24 @@ export async function fetchTransactions (
       },
       body: qs.stringify(formData)
     }
-  ) as FetchResponse & { body: string }
+  )
 
-  const transactions = parseTransactions(response.body, fromDate, toDate ?? new Date())
+  const transactions = parseTransactions(html, fromDate, toDate ?? new Date())
 
   console.debug('fetchTransactions', sanitize(transactions, false))
 
   return transactions
 }
 
-// The day a payment was made, from its details page. A page that cannot be
-// read leaves the row on its booking day rather than failing the sync.
+// A details page without an authorization date leaves the payment on its booking day.
 export async function fetchAuthorizationDate (detailsUrl: string): Promise<Date | null> {
-  try {
-    const response = await fetch(
-      'https://onlinebanking.posted.co.rs' + detailsUrl.replace(/&amp;/g, '&'),
-      {
-        method: 'GET',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-      }) as FetchResponse & { body: string }
-    return typeof response.body === 'string' ? parseAuthorizationDate(response.body) : null
-  } catch (e) {
-    console.debug('fetchAuthorizationDate failed', e)
-    return null
-  }
+  const html = await fetchProtectedPage(
+    'https://onlinebanking.posted.co.rs' + detailsUrl.replace(/&amp;/g, '&'),
+    {
+      method: 'GET',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+  return parseAuthorizationDate(html)
 }
 
 export async function fetchCardTransactions (
@@ -194,7 +195,7 @@ export async function fetchCardTransactions (
     formData.Cards_ID = cardNumber
   }
 
-  const response = await fetch(
+  const html = await fetchProtectedPage(
     baseUrl + 'AccountData/Transactions/CardTransactionsList',
     {
       method: 'POST',
@@ -203,9 +204,9 @@ export async function fetchCardTransactions (
       },
       body: qs.stringify(formData)
     }
-  ) as FetchResponse & { body: string }
+  )
 
-  const transactions = parseTransactions(response.body, fromDate, toDate ?? new Date())
+  const transactions = parseTransactions(html, fromDate, toDate ?? new Date())
 
   console.debug('fetchCardTransactions', sanitize(transactions, false))
 
