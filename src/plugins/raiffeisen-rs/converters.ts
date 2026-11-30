@@ -3,7 +3,9 @@ import { AccountBalanceResponse, GetAccountTransactionsResponse, RaiffAccount } 
 import moment from 'moment'
 
 const TRANSFER_TRANSACTION_TYPES = ['ExchSell', 'ExchBuy']
-const CASH_TRANSACTION_TYPES = ['IncomeCash', 'ATM', 'Other'] // 'PmtDom',
+const CASH_TRANSACTION_TYPES = ['IncomeCash', 'ATM', 'Cash'] // 'PmtDom',
+// 'PmtDom' and 'Other' mix payments/card fees with SMART ATM cash payouts, only the payment code tells them apart
+const CASH_PAYMENT_BASIS = 190 // NBS šifra plaćanja: oblik 1 = cash, https://www.nbs.rs/sr_RS/drugi-nivo-navigacije/servisi/sifarnik-placanja/index.html
 
 export function convertAccounts (apiAccounts: AccountBalanceResponse[]): RaiffAccount[] {
   const accounts: RaiffAccount[] = []
@@ -203,7 +205,8 @@ export function convertTransactions (apiTransactions: GetAccountTransactionsResp
     if (pairTransactionIndex !== -1) {
       transactions.push(convertTransfer(apiTransaction, apiTransactions[pairTransactionIndex]))
       apiTransactions.splice(pairTransactionIndex, 1)
-    } else if (CASH_TRANSACTION_TYPES.includes(apiTransaction.TransactionType)) {
+    } else if (CASH_TRANSACTION_TYPES.includes(apiTransaction.TransactionType) ||
+      apiTransaction.Details?.s_PaymentBasis === CASH_PAYMENT_BASIS) {
       transactions.push(convertCashTransaction(apiTransaction))
     } else {
       transactions.push(convertTransaction(apiTransaction))
