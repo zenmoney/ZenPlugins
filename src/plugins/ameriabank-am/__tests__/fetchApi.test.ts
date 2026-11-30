@@ -18,6 +18,21 @@ describe('MyAmeria captured authorization transport', () => {
     expect(await refreshToken({ refreshToken: 'invalid-research-token', clientAuth: 'fixture-basic', clientId: 'fixture-client' })).toEqual({ kind: 'rejected' })
   })
 
+  it('requests an offline session so background refresh survives the four-hour online session limit', async () => {
+    fetchMock.get(/openid-connect\/auth/, { body: '<html></html>' })
+    await fetchAuthorizationPage('fixture-state', 'fixture-nonce')
+    expect(Object.fromEntries(new URL(fetchMock.lastUrl() ?? '').searchParams)).toEqual({
+      client_id: 'banqr-online',
+      redirect_uri: 'https://myameria.am/',
+      state: 'fixture-state',
+      response_mode: 'fragment',
+      response_type: 'code',
+      scope: 'openid offline_access',
+      nonce: 'fixture-nonce',
+      kc_locale: 'en'
+    })
+  })
+
   it('uses dynamic actions, form encoding and the external request identity on confirmation', async () => {
     const page = pushPage(readFileSync(join(__dirname, 'fixtures/auth/push.html'), 'utf8'))
     fetchMock.post(page.action, { status: 302, headers: { Location: 'https://myameria.am/#code=fixture-code&state=fixture-state' } })
