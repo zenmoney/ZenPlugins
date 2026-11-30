@@ -1,4 +1,73 @@
-import { Transaction, Movement } from '../../types/zenmoney'
+import { Account, Transaction, Movement } from '../../types/zenmoney'
+import { StatementEntry } from './models'
+
+export function getOwnAccountTransferRate (description: string | null): number | null | undefined {
+  const match = /^Между своими счетами(?: по курсу (\d+(?:[.,]\d+)?))?$/i.exec(description ?? '')
+  if (match == null) return undefined
+  if (match[1] === undefined) return null
+  const rate = Number(match[1].replace(',', '.'))
+  assert(Number.isFinite(rate) && rate > 0, 'Invalid bank rate in own-account transfer')
+  return rate
+}
+
+interface OwnAccountMovement {
+  transaction: Transaction
+  movement: Movement
+  accountId: string
+  amount: number
+  instrument: string
+  rate: number | null
+}
+
+function matchesOwnAccountCredit (debit: OwnAccountMovement, credit: OwnAccountMovement): boolean {
+  if (debit.accountId === credit.accountId || debit.transaction.date.getTime() !== credit.transaction.date.getTime()) return false
+  if (debit.instrument === credit.instrument) return credit.rate === null && debit.amount === -credit.amount
+
+  if (debit.instrument !== 'KZT' || credit.rate === null) return false
+  // The rate only verifies a match between two printed amounts, each rounded to cents.
+  const tolerance = (credit.rate + 1) / 200
+  return Math.abs(debit.amount + credit.amount * credit.rate) <= tolerance
+}
+
+export function mergeOwnAccountTransfers (entries: readonly StatementEntry[], accounts: readonly Account[]): Transaction[] {
+  const instruments = new Map(accounts.map(account => [account.id, account.instrument]))
+  const movements: OwnAccountMovement[] = []
+  for (const { ownTransferRate: rate, transaction } of entries) {
+    const [movement] = transaction.movements
+    if (rate === undefined || transaction.hold !== false || transaction.movements.length !== 1 || !('id' in movement.account)) continue
+    const accountId = movement.account.id
+    const amount = movement.sum ?? movement.invoice?.sum
+    const instrument = movement.invoice?.instrument ?? instruments.get(accountId)
+    if (amount === undefined || instrument === undefined) continue
+    movements.push({ transaction, movement, accountId, amount, instrument, rate })
+  }
+
+  const debits = movements.filter(movement => movement.amount < 0)
+  const matches = movements.filter(movement => movement.amount > 0).map(credit => ({
+    credit,
+    debits: debits.filter(debit => matchesOwnAccountCredit(debit, credit))
+  }))
+  const debitUses = new Map<OwnAccountMovement, number>()
+  for (const match of matches) {
+    for (const debit of match.debits) debitUses.set(debit, (debitUses.get(debit) ?? 0) + 1)
+  }
+
+  const consumed = new Set<Transaction>()
+  const merged = new Map<Transaction, Transaction>()
+  for (const { credit, debits: candidates } of matches) {
+    if (candidates.length !== 1 || debitUses.get(candidates[0]) !== 1) continue
+    const [debit] = candidates
+    consumed.add(debit.transaction)
+    merged.set(credit.transaction, {
+      ...credit.transaction,
+      movements: [debit.movement, credit.movement],
+      merchant: null,
+      comment: credit.transaction.comment ?? debit.transaction.comment
+    })
+  }
+
+  return entries.flatMap(({ transaction }) => consumed.has(transaction) ? [] : [merged.get(transaction) ?? transaction])
+}
 
 export function mergeCounterparts (transactions: Transaction[]): Transaction[] {
   const used = new Set<number>()
@@ -103,92 +172,6 @@ export function mergeSinglesIntoSelfTransfers (transactions: Transaction[]): Tra
   return result.filter((_, idx) => !singlesUsed.has(idx))
 }
 
-export function dedupeSinglesAgainstTransfers (transactions: Transaction[]): Transaction[] {
-  const transferSignatures = new Set<string>()
-  const result: Transaction[] = []
-
-  // Remove exact duplicate transfers (same two movements and date)
-  for (const tx of transactions) {
-    if (tx.movements.length === 2 && tx.movements[0].sum != null && tx.movements[1].sum != null) {
-      const sig = buildTransferSignature(tx)
-      if (transferSignatures.has(sig)) {
-        continue
-      }
-      transferSignatures.add(sig)
-    }
-    result.push(tx)
-  }
-
-  const finalTransactions: Transaction[] = []
-  for (const tx of result) {
-    if (tx.movements.length !== 1 || tx.movements[0].sum == null || tx.hold === true) {
-      finalTransactions.push(tx)
-      continue
-    }
-    const move = tx.movements[0]
-    if (move.account == null || typeof (move.account as { id?: string }).id !== 'string') {
-      // Try syncIds fallback
-      if (!Array.isArray((move.account as { syncIds?: string[] | null }).syncIds)) {
-        finalTransactions.push(tx)
-        continue
-      }
-    }
-    const accKey = accountKey(move.account as { id?: string, syncIds?: string[] | null })
-    if (accKey === 'unknown') {
-      finalTransactions.push(tx)
-      continue
-    }
-    const hasTransferMatch = hasTransferWithOppositeMovement(move.sum as number, accKey, tx.date, transferSignatures)
-    if (!hasTransferMatch) {
-      finalTransactions.push(tx)
-    }
-  }
-
-  return finalTransactions
-}
-
-export function dropOffsettingSinglesSameAccount (transactions: Transaction[]): Transaction[] {
-  const used = new Set<number>()
-  const result: Transaction[] = []
-
-  for (let i = 0; i < transactions.length; i++) {
-    if (used.has(i)) continue
-    const txA = transactions[i]
-    if (txA.movements.length !== 1 || txA.movements[0].sum == null || txA.movements[0].invoice != null || txA.hold === true) {
-      result.push(txA)
-      continue
-    }
-    const moveA = txA.movements[0]
-    const accKeyA = accountKey(moveA.account as { id?: string, syncIds?: string[] | null })
-    if (accKeyA === 'unknown') {
-      result.push(txA)
-      continue
-    }
-    let paired = false
-    for (let j = i + 1; j < transactions.length; j++) {
-      if (used.has(j)) continue
-      const txB = transactions[j]
-      if (txB.movements.length !== 1 || txB.movements[0].sum == null || txB.movements[0].invoice != null || txB.hold === true) continue
-      const moveB = txB.movements[0]
-      const accKeyB = accountKey(moveB.account as { id?: string, syncIds?: string[] | null })
-      if (accKeyB !== accKeyA) continue
-      if (!isSameMinute(txA.date, txB.date)) continue
-      const sumsMatch = Math.abs(normalizeSum(moveA.sum ?? 0) + normalizeSum(moveB.sum ?? 0)) < 0.01
-      if (!sumsMatch) continue
-      used.add(j)
-      paired = true
-      break
-    }
-    if (!paired) {
-      result.push(txA)
-    } else {
-      used.add(i)
-    }
-  }
-
-  return result
-}
-
 export function dropPlaceholderTransfers (transactions: Transaction[]): Transaction[] {
   return transactions.filter(tx => {
     if (tx.movements.length !== 2) return true
@@ -240,26 +223,4 @@ function normalizeAccountId (id: string): string {
 
 function normalizeSum (sum: number): number {
   return Number(sum.toFixed(2))
-}
-
-function buildTransferSignature (tx: Transaction): string {
-  const [m1, m2] = tx.movements as [Movement, Movement]
-  const part = (m: typeof m1): string => `${accountKey(m.account as { id?: string, syncIds?: string[] | null })}:${normalizeSum(m.sum ?? 0)}`
-  const ordered = [part(m1), part(m2)].sort()
-  const date = tx.date.toISOString().slice(0, 10)
-  return `${date}|${ordered.join('|')}`
-}
-
-function hasTransferWithOppositeMovement (sum: number, accountKeyStr: string, date: Date, transferSignatures: Set<string>): boolean {
-  // Build signatures matching a potential two-movement transfer where this single is one leg
-  const dateStr = date.toISOString().slice(0, 10)
-  const oppositeSum = normalizeSum(-(sum ?? 0))
-  // Since we don't know the counter account, check any signature that contains this leg
-  for (const sig of transferSignatures) {
-    if (!sig.startsWith(dateStr)) continue
-    if (sig.includes(`${accountKeyStr}:${oppositeSum}`)) {
-      return true
-    }
-  }
-  return false
 }

@@ -13,9 +13,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '14.10.2025 Покупка COFFEE BOOM COFFEE HOUSE ALMATY KZ -1 400,00 ₸'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -50,9 +49,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '01.11.2025 Снятие наличных -10 000,00 ₸'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -85,9 +83,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: 'ТОО Arbuz Group (Арбуз Груп) За оплату билета/услугу/продукты /товар заказ 1234567 Arbuz'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -120,9 +117,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '01.12.2025 +0.44 ₸ KZT Пополнение Пополнение. Выплата процентов по вкладу No KZDEPOSTIKZT от 26.01.2025 за период с 01-го по 30.11.25. Вкладчик Иванов Иван Иванович'
     }
     const account = { id: 'KZDEPOSTIKZT', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -148,9 +144,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '12.12.2025 +70,000.00 ₸ KZT Другое Плательщик: Иванов Иван Получатель: Иванов Иван Назначение: Выплата вклада по Договору No KZ00000B000000002KZT от 01.02.2025'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -182,9 +177,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '09.12.2025 -1,820.00 ₸ KZT Сумма в обработке Покупка в обработке YANDEX.GO ALMATY KZ'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -211,9 +205,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '20.12.2025 +70,000.00 ₸ KZT Выплата вклада по Договору №\nKZ00000B000000002KZT от 01.02.2025.\nВкладчик: Тестовый Тест'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -245,9 +238,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '20.12.2025 -70,000.00 ₸ KZT Другое Выплата вклада по Договору № KZ00000B000000002KZT от 01.02.2025. Вкладчик: Тестовый Тест'
     }
     const account = { id: 'KZ00000B000000002KZT', instrument: 'KZT', type: AccountType.deposit }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -280,9 +272,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '10.01.2026 -30,000.00 ₸ KZT Другое No KZ00000B000000002KZT от 01.02.2025. Вкладчик: Тестовый Тест'
     }
     const account = { id: 'KZ00000B000000002KZT', instrument: 'KZT', type: AccountType.deposit }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -302,9 +293,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '15.01.2026 +35,000.00 ₸ KZT Другое KZ00000B000000002KZT от 01.02.2025. Вкладчик: Тестовый Тест'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT', type: AccountType.ccard }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -338,9 +328,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '17.01.2026 +10,000.00 ₸ KZT Другое KZ00000B000000002KZT от 01.02.2025. Вкладчик: Тестовый Тест'
     }
     const account = { id: 'KZ43551B829618809KZT', instrument: 'KZT', type: AccountType.ccard }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -372,9 +361,8 @@ describe('convertPdfStatementTransaction', () => {
       originString: '16.01.2026 -35,000.00 ₸ KZT Другое Выплата вклада по Договору No KZ00000B000000002KZT от 01.02.2025. Вкладчик: Тестовый Тест'
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT', type: AccountType.ccard }
-    const currencyRates = {}
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any, currencyRates)
+    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
