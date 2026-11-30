@@ -5,9 +5,8 @@ jest.mock('../../../../common/pdfUtils', () => ({ parsePdf }))
 const { parsePdfStatements, parseSinglePdfString } = jest.requireActual<typeof import('../../api')>('../../api')
 
 // Complete PDF text from the 2026-11-30 Kaspi Gold import failure, with identifiers and names anonymized.
-assert(typeof statement === 'string', 'Expected statement text')
-
 it('reads the account and all rows from the Kaspi Gold appendix, keeping details separate from wrapped operation labels', () => {
+  assert(typeof statement === 'string', 'Expected statement text')
   const { account, transactions } = parseSinglePdfString(statement, 'certificate')
 
   expect(account).toEqual({
