@@ -31,7 +31,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     }
   }
   const details = await fetchExchangeDetails(auth, history)
-  const booked = convertTransactions(history, accounts, details, fromDate, toDate, depositMovements)
+  const booked = convertTransactions(history, accounts, details, fromDate, toDate, depositMovements, online)
   const combined = combineOnlineTransactions(history, booked, online, accounts, fromDate, toDate, ZenMoney.getData('onlineTransactions'))
   const transactions = combined.transactions
     .filter(transaction => transaction.movements.some(isSelectedMovement))
