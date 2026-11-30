@@ -1,7 +1,7 @@
 import { WebView } from '../../common/webView'
 import { TemporaryError } from '../../errors'
 import get from '../../types/get'
-import type installReceiptForm from './receiptForm.webview'
+import type * as ReceiptForm from './receiptForm.webview'
 import formScript from './receiptForm.webview.ts?format=iife&globalName=WebViewScript&bundle'
 
 const origin = 'https://ch.info-center.by'
@@ -10,7 +10,10 @@ const automaticWaitMs = 5000
 const retryMessage = 'Не удалось проверить чек. Попробуйте позже.'
 
 // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
-const installForm = new Function('input', `${formScript}\nreturn WebViewScript.default(input)`) as typeof installReceiptForm
+const installForm = new Function('input', `${formScript}\nreturn WebViewScript.default(input)`) as typeof ReceiptForm.default
+// WebView serializes the function source, so the callback must include its own script.
+// eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
+const scheduleCheck = new Function('waitMs', `${formScript}\nreturn WebViewScript.scheduleReceiptCheck(waitMs)`) as typeof ReceiptForm.scheduleReceiptCheck
 
 export async function fetchReceiptResponse (uid: string, date: string): Promise<unknown> {
   const page = new WebView()
@@ -70,18 +73,7 @@ export async function fetchReceiptResponse (uid: string, date: string): Promise<
       await Promise.race([ready, result])
     }
     await loadForm()
-    const scheduled = await page.evaluate(waitMs => {
-      const button = document.querySelector<HTMLButtonElement>('#scan-tab-uid [data-check-receipt-btn]')
-      const captcha = Reflect.get(window, 'grecaptcha') as { ready?: (callback: () => void) => void } | undefined
-      if (button === null || button.disabled || typeof captcha?.ready !== 'function') return false
-      const deadline = Date.now() + waitMs
-      let clicked = false
-      button.addEventListener('click', () => { clicked = true }, { once: true })
-      captcha.ready(() => {
-        if (!clicked && button.isConnected && Date.now() < deadline) button.click()
-      })
-      return true
-    }, automaticWaitMs)
+    const scheduled = await page.evaluate(scheduleCheck, automaticWaitMs)
     if (scheduled) interactionTimer = setTimeout(requestInteraction, automaticWaitMs)
     else requestInteraction()
     if (await Promise.race([result.then(() => false), interaction])) {
