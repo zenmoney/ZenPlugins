@@ -1,0 +1,2 @@
+# Keep the fiscal service's original receipt document byte-for-byte.
+convertReceipt-05.html -text !eol

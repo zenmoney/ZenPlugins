@@ -1,4 +1,5 @@
 import type { Receipt, ReceiptItem, ReceiptMerchant, ReceiptDateTime, ReceiptPayment, ReceiptPaymentMethod } from '../../types/receiptFetcher'
+import get from '../../types/get'
 import cheerio from 'cheerio'
 import { add, decimal } from '../../common/decimal'
 import { assertReceipt, optional, text } from '../../common/receiptFetcher/receipt'
@@ -18,7 +19,37 @@ function convertFloat (str: string): string {
   return decimal(str.replace(/\./g, '').replace(',', '.'))
 }
 
-export function convertReceipt (html: unknown): Receipt {
+// Some TaxCore journals print the item header immediately followed by the total separator.
+export const emptyItemTable = /^Назив[ \t]+Кол\.[ \t]+Укупно[ \t]*\r?\n-{3,}\r?\nУкупан износ:/m
+
+function specificationItems (response: unknown): ReceiptItem[] {
+  const rows = get(response, 'items')
+  assert(get(response, 'success') === true && Array.isArray(rows) && rows.length > 0, 'Missing invoice specifications')
+  return rows.map((row: unknown) => {
+    const name = get(row, 'name')
+    assert(typeof name === 'string' && name.trim().length > 0, 'Missing invoice item name')
+    const vat = get(row, 'vatAmount')
+    const item: ReceiptItem = {
+      name,
+      quantity: decimal(get(row, 'quantity')),
+      totalAmount: decimal(get(row, 'total')),
+      unitPrice: decimal(get(row, 'unitPrice'))
+    }
+    if (vat != null) {
+      const base = get(row, 'taxBaseAmount')
+      const rate = get(row, 'labelRate')
+      item.adjustments = [{
+        kind: 'tax',
+        amount: decimal(vat),
+        ...optional('baseAmount', base == null ? undefined : decimal(base)),
+        ...optional('percent', rate == null ? undefined : decimal(rate))
+      }]
+    }
+    return item
+  })
+}
+
+export function convertReceipt (html: unknown, specifications?: unknown): Receipt {
   assert(typeof html === 'string', 'Unexpected receipt payload')
   const $ = cheerio.load(html, {
     normalizeWhitespace: true,
@@ -38,29 +69,10 @@ export function convertReceipt (html: unknown): Receipt {
     ...optional('name', text(baseInfoStrings[1])),
     ...(baseInfoStrings.length >= 5 ? { address: baseInfoStrings.slice(-2).join(' ') } : {})
   }
-  const items: ReceiptItem[] = []
-  const itemSection = parts[1].match(/(Назив[^\r\n]*)\r?\n([\s\S]*?)\r?\n-{3,}/)
-  assert(itemSection !== null, 'Expected receipt item section')
-  // The journal is printed in fixed-width columns: a long name wraps at the column width,
-  // sometimes mid-word. A filled line keeps its last character (a space at a word boundary).
-  const width = itemSection[1].length
-  let nameParts: string[] = []
-  for (const line of itemSection[2].split(/\r?\n/)) {
-    const itemMatch = line.match(/^\s*([\d.]+,\d{2})\s+([\d.,]+)\s+([\d.]+,\d{2})\s*$/)
-    if (itemMatch === null) {
-      nameParts.push(line)
-      continue
-    }
-    assert(nameParts.length > 0, 'Expected receipt item name')
-    items.push({
-      name: nameParts.map((part, i) => i < nameParts.length - 1 && part.length >= width ? part : part.trimEnd()).join('').trim(),
-      unitPrice: convertFloat(itemMatch[1]),
-      quantity: decimal(itemMatch[2].replace(',', '.')),
-      totalAmount: convertFloat(itemMatch[3])
-    })
-    nameParts = []
-  }
-  assert(nameParts.length === 0, 'Unparsed receipt item lines')
+  const separateItems = emptyItemTable.test(parts[1])
+  const items = separateItems ? specificationItems(specifications) : journalItems(parts[1])
+  const tin = $('#tinLabel').text().trim()
+  if (separateItems && tin !== '') merchant.identifiers = [{ value: tin, countryCode: 'RS', scheme: 'PIB' }]
   let totalAmount: string | undefined
   const tenders: ReceiptPayment[] = []
   detailInfoStrings.forEach(string => {
@@ -88,7 +100,8 @@ export function convertReceipt (html: unknown): Receipt {
   const receipt = {
     completeness: 'full',
     currency: 'RSD',
-    operation: 'unknown',
+    operation: separateItems && $('#transactionTypeId').text().trim() === 'Продаја' ? 'sale' : 'unknown',
+    ...(separateItems ? optional('id', text($('#invoiceNumberLabel').text())) : {}),
     issuedAt,
     items,
     totalAmount,
@@ -97,4 +110,31 @@ export function convertReceipt (html: unknown): Receipt {
   }
   assertReceipt(receipt)
   return receipt
+}
+
+function journalItems (detailText: string): ReceiptItem[] {
+  const items: ReceiptItem[] = []
+  const itemSection = detailText.match(/(Назив[^\r\n]*)\r?\n([\s\S]*?)\r?\n-{3,}/)
+  assert(itemSection !== null, 'Expected receipt item section')
+  // The journal is printed in fixed-width columns: a long name wraps at the column width,
+  // sometimes mid-word. A filled line keeps its last character (a space at a word boundary).
+  const width = itemSection[1].length
+  let nameParts: string[] = []
+  for (const line of itemSection[2].split(/\r?\n/)) {
+    const itemMatch = line.match(/^\s*([\d.]+,\d{2})\s+([\d.,]+)\s+([\d.]+,\d{2})\s*$/)
+    if (itemMatch === null) {
+      nameParts.push(line)
+      continue
+    }
+    assert(nameParts.length > 0, 'Expected receipt item name')
+    items.push({
+      name: nameParts.map((part, i) => i < nameParts.length - 1 && part.length >= width ? part : part.trimEnd()).join('').trim(),
+      unitPrice: convertFloat(itemMatch[1]),
+      quantity: decimal(itemMatch[2].replace(',', '.')),
+      totalAmount: convertFloat(itemMatch[3])
+    })
+    nameParts = []
+  }
+  assert(nameParts.length === 0, 'Unparsed receipt item lines')
+  return items
 }
