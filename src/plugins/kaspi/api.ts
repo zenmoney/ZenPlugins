@@ -32,7 +32,7 @@ function parseAccountId (text: string): string {
 
 function parseBalance (text: string): Amount {
   let match = getRegexpMatch([
-    /Доступно\s+на\s+(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?(-?[\d\s.,]*\d)\s*([а-яА-Яa-zA-Z]{1,3}|\W)/,
+    /Доступно\s+на\s+(\d{2}[-./]\d{2}[-./]\d{2,4})\s*:\s*(?:\+\s)?(-?[\d\s.,]*\d)\s*([а-яА-Яa-zA-Z]{1,3}|\W)/,
     /Card\s+balance\s+(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?(-?[\d\s.,]*\d)\s*([а-яА-Яa-zA-Z]{1,3}|\W)/,
     /(\d{2}[-./]\d{2}[-./]\d{2,4})ж. қолжетімді:\s*(?:\+\s)?(-?[\d\s.,]*\d)\s*([а-яА-Яa-zA-Z]{1,3}|\W)/,
     /На\s+Депозите\s*(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?(-?[\d\s.,]*\d)\s*([а-яА-Яa-zA-Z]{1,3}|\W)/,
@@ -47,7 +47,7 @@ function parseBalance (text: string): Amount {
   }
 
   match = getRegexpMatch([
-    /Доступно\s+на\s+(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?([а-яА-Яa-zA-Z]{1,3}|\W)\s*(-?[\d\s.,]*\d)/,
+    /Доступно\s+на\s+(\d{2}[-./]\d{2}[-./]\d{2,4})\s*:\s*(?:\+\s)?([а-яА-Яa-zA-Z]{1,3}|\W)\s*(-?[\d\s.,]*\d)/,
     /Card\s+balance\s+(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?([а-яА-Яa-zA-Z]{1,3}|\W)\s*(-?[\d\s.,]*\d)/,
     /(\d{2}[-./]\d{2}[-./]\d{2,4})ж. қолжетімді:\s*(?:\+\s)?([а-яА-Яa-zA-Z]{1,3}|\W)\s*(-?[\d\s.,]*\d)/,
     /На\s+Депозите\s*(\d{2}[-./]\d{2}[-./]\d{2,4}):\s*(?:\+\s)?([а-яА-Яa-zA-Z]{1,3}|\W)\s*(-?[\d\s.,]*\d)/
@@ -65,7 +65,7 @@ function parseBalance (text: string): Amount {
 
 function getStatementDate (text: string): string {
   const match = getRegexpMatch([
-    /Доступно на ((\d\d\.?){3}):/,
+    /Доступно\s+на\s+((\d\d\.?){3})\s*:/,
     /Card balance ((\d\d\.?){3}):/,
     /((\d\d\.?){3})ж. қолжетімді:/,
     /На Депозите ((\d\d\.?){3}):/
@@ -179,7 +179,7 @@ function parseAccountTitle (text: string, type: string): string {
     }
   }
   const matchAccountNumber = getRegexpMatch([
-    /Номер карты:\s?(\*\d+)/,
+    /Номер карты:\s*(\*\d+)/,
     /Карта нөмірі:\s?(\*\d+)/,
     /Card number:\s?(\*\d+)/,
     /Номер счета:\s*([A-Z0-9]+)/
@@ -292,11 +292,36 @@ function parseDepositTransactions (text: string, statementUid: string): Statemen
   return result
 }
 
+function parseCertificateTransactions (text: string, statementUid: string): StatementTransaction[] {
+  const table = text.match(/^Дата[ \t]+Сумма[ \t]+Операция[ \t]+Детали[ \t]*\r?\n([\s\S]*?)^[ \t]*-[ \t]+Сумма заблокирована\./m)
+  assert(table !== null, 'Missing transaction table in Kaspi balance certificate')
+  const body = table[1].replace(/^(?:Приложение к Справке\s+No\d+[^\r\n]*|АО[ \t]+«Kaspi Bank»,[^\r\n]*)$/gm, '').trim()
+  if (body === '') return []
+  return body.split(/\r?\n(?=\d{2}\.\d{2}\.\d{2}\s)/).map(row => {
+    // A page break, a wrapped operation type or a foreign amount may separate the columns.
+    const originString = row.trim().replace(/\s+/g, ' ')
+    const fields = /^(\d{2}\.\d{2}\.\d{2}) ([+-] *[\d ]+,\d{2}) ₸ (?:\( *([+-]) *([\d ]+,\d{2}) ([A-Z]{3})\) )?(?:Перевод на свой счет|Поступление со своего счета|Зачисление кредита|Покупка|Пополнение|Перевод|Разное|Снятие) (.+)$/.exec(originString)
+    assert(fields !== null, 'Unrecognized transaction in Kaspi balance certificate')
+    return {
+      hold: false,
+      date: parseDateFromPdfText(fields[1]),
+      amount: fields[2],
+      originalAmount: fields[3] === undefined ? null : `(${fields[3]}${fields[4]} ${fields[5]})`,
+      description: fields[6],
+      originString,
+      statementUid
+    }
+  })
+}
+
 function parseTransactions (text: string, accountType: string, statementUid: string): StatementTransaction[] {
   const locale = getStatementLocale(text)
   assert(locale !== '', 'Unknown statement locale')
   if (accountType === 'deposit') {
     return parseDepositTransactions(text, statementUid)
+  }
+  if (locale === 'ru' && accountType === 'gold' && text.includes('Приложение к Справке')) {
+    return parseCertificateTransactions(text, statementUid)
   }
   let baseRegexp: RegExp
   let originalAmountRegExpIndex = 5
