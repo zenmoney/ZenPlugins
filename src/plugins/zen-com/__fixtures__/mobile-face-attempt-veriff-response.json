@@ -1,0 +1,11 @@
+{
+  "attemptId": "00000000-0000-4000-8000-000000000004",
+  "provider": "IVP_VERIFF",
+  "data": {
+    "sessionUrl": "https://eu.veriff.com/v/fixture-veriff-session-token",
+    "sessionToken": "fixture-veriff-session-token",
+    "vendorData": "00000000-0000-4000-8000-000000000005",
+    "id": "00000000-0000-4000-8000-000000000006",
+    "status": "created"
+  }
+}

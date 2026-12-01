@@ -23,7 +23,7 @@ describe('ZEN.COM face verification workflow [model]', () => {
     jest.clearAllMocks()
     jest.mocked(initializeMobileIdentity).mockResolvedValue(session)
     jest.mocked(fetchMobileIdentityRequirements).mockReset().mockResolvedValue(requirements)
-    jest.mocked(createMobileFaceAttempt).mockResolvedValue({ id: 'model-attempt', token: 'model-face-token' })
+    jest.mocked(createMobileFaceAttempt).mockResolvedValue({ id: 'model-attempt', url: 'https://example.test/model-face', secret: 'model-face-token' })
     jest.mocked(presentFaceVerification).mockReset().mockResolvedValue(undefined)
   })
   it('stops background execution before initialization or browser work', async () => {
@@ -37,7 +37,7 @@ describe('ZEN.COM face verification workflow [model]', () => {
     jest.mocked(verifyMobileIdentityFactor).mockResolvedValue(done)
     await expect(completeMobileIdentity('model-device', step, false)).resolves.toEqual(done)
     expect(createMobileFaceAttempt).toHaveBeenCalledTimes(1)
-    expect(presentFaceVerification).toHaveBeenCalledWith('model-face-token', false)
+    expect(presentFaceVerification).toHaveBeenCalledWith({ id: 'model-attempt', url: 'https://example.test/model-face', secret: 'model-face-token' }, false)
     expect(notifyMobileFaceAttempt).toHaveBeenCalledWith('model-device', session, 'model-attempt')
     expect(verifyMobileIdentityFactor).toHaveBeenCalledWith('model-device', 'model-auth', session)
     expect(jest.mocked(notifyMobileFaceAttempt).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(verifyMobileIdentityFactor).mock.invocationCallOrder[0])

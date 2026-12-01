@@ -22,9 +22,15 @@ export interface MobileIdentityRequirements {
   attempts: Array<{ id: string, status: string }>
 }
 
-export interface MobileFaceAttempt {
+export interface MobileFaceVerification {
+  // External page with the provider's face check.
+  url: string
+  // Provider credential embedded in url; masked in navigation logs.
+  secret: string
+}
+
+export interface MobileFaceAttempt extends MobileFaceVerification {
   id: string
-  token: string
 }
 
 // The APK keeps this extended envelope even when both native SDK providers fail.
@@ -116,8 +122,18 @@ export async function createMobileFaceAttempt (deviceId: string, session: Mobile
   const body = await request(deviceId, 'reauth/' + encodeURIComponent(session.verificationId) + '/init-attempt/v2',
     { country: null }, { 'Access-Token': session.accessToken, 'Full-Reauth-Process-Flow': 'V2_USER_DATA_CONFIRMATION' })
   const provider = stringAt(body, 'provider')
-  assert(provider === 'IVP_IDENFY', 'Unsupported ZEN.COM face verification provider', { provider })
-  return { id: stringAt(body, 'attemptId'), token: stringAt(body, 'data.authToken') }
+  assert(provider === 'IVP_IDENFY' || provider === 'IVP_VERIFF', 'Unsupported ZEN.COM face verification provider', { provider })
+  const id = stringAt(body, 'attemptId')
+  if (provider === 'IVP_IDENFY') {
+    const secret = stringAt(body, 'data.authToken')
+    return { id, url: 'https://face.authentication.idenfy.com/?token=' + encodeURIComponent(secret), secret }
+  }
+  // Veriff issues a ready session page; its path carries the session token.
+  const secret = stringAt(body, 'data.sessionToken')
+  const url = new URL(stringAt(body, 'data.sessionUrl'))
+  assert(url.protocol === 'https:' && /(?:^|\.)veriff\.com$/.test(url.hostname) && url.href.includes(secret),
+    'Unexpected ZEN.COM Veriff session URL', { host: url.hostname })
+  return { id, url: url.href, secret }
 }
 
 export async function notifyMobileFaceAttempt (deviceId: string, session: MobileIdentitySession, attemptId: string): Promise<void> {
