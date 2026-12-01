@@ -72,6 +72,19 @@ function prepareReceiptForm ({ uid, date }: FormInput, report: (result: unknown)
   document.head.append(style)
 }
 
+export function scheduleReceiptCheck (waitMs: number): boolean {
+  const button = document.querySelector<HTMLButtonElement>('#scan-tab-uid [data-check-receipt-btn]')
+  const captcha = Reflect.get(window, 'grecaptcha') as { ready?: (callback: () => void) => void } | undefined
+  if (button === null || button.disabled || typeof captcha?.ready !== 'function') return false
+  const deadline = Date.now() + waitMs
+  let clicked = false
+  button.addEventListener('click', () => { clicked = true }, { once: true })
+  captcha.ready(() => {
+    if (!clicked && button.isConnected && Date.now() < deadline) button.click()
+  })
+  return true
+}
+
 export default function installReceiptForm (input: FormInput): void {
   if (window !== window.top || location.origin !== input.origin || location.pathname !== '/') return
   window.addEventListener('load', () => {

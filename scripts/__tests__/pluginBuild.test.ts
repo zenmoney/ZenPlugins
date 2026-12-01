@@ -80,6 +80,41 @@ function loadArtifact (directory: string): {
   return { context: context as ReturnType<typeof loadArtifact>['context'], events, logs, zenmoney }
 }
 
+test('[model] the built MNS receipt lookup can evaluate its callback in an isolated WebView', async () => {
+  // The native host evaluates the callback source in a separate JavaScript realm.
+  const directory = path.resolve(__dirname, '../../src/receiptFetchers/mns-by')
+  const { context, zenmoney } = loadArtifact(await build(directory, 'ts'))
+  const origin = 'https://ch.info-center.by/'
+  const presentationError = new Error('WebView presentation failed')
+  let report!: (result: unknown) => void
+  const view = {
+    get navigationPolicy () { return null },
+    set navigationPolicy (_value: unknown) {},
+    on () {},
+    off () {},
+    async exposeFunction (_name: string, callback: typeof report) { report = callback },
+    async addInitScript () {},
+    async goto () { report({ ready: true }) },
+    async url () { return origin },
+    async evaluate (fn: (waitMs: number) => boolean, waitMs: number) {
+      return vm.runInNewContext(`(${fn.toString()})(waitMs)`, {
+        waitMs,
+        document: { querySelector: () => null },
+        window: {}
+      }) as boolean
+    },
+    async show () { throw presentationError },
+    async isClosed () { return false },
+    async close () {}
+  }
+  Object.assign(zenmoney, { WebView: jest.fn(() => view) })
+  await expect(context.fetchReceipt({
+    code: { format: 'qr', value: 'SyntheticReceipt00000000' },
+    isInBackground: false,
+    transactionDate: '2000-01-01'
+  })).rejects.toBe(presentationError)
+})
+
 // Synthetic plugins model the shared build and host lifecycle, without provider data.
 test('[model] receipt operation traces preserve names, values and errors through the host logging path', async () => {
   const directory = path.join(temporary, 'fixture-ru')
