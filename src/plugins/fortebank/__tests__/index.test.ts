@@ -17,8 +17,6 @@ global.ZenMoney = {
 
 describe('Fortebank KZ Scraper', () => {
   let scrape: any
-  let readPdfTextsSequentially: any
-  let relinkInternalTransfers: any
   let parsePdfMock: jest.Mock
   let isAccountStatementMock: jest.Mock
   let isDepositStatementMock: jest.Mock
@@ -90,8 +88,6 @@ describe('Fortebank KZ Scraper', () => {
     // Import the module under test
     const index = require('../index')
     scrape = index.scrape
-    readPdfTextsSequentially = index.readPdfTextsSequentially
-    relinkInternalTransfers = index.relinkInternalTransfers
 
     // Default mock behaviors
     parsePdfMock.mockResolvedValue({ text: 'mock pdf text' })
@@ -144,6 +140,17 @@ describe('Fortebank KZ Scraper', () => {
     expect(parseAccountTransactionsMock).not.toHaveBeenCalled()
   })
 
+  it('asks for a PDF when the picker returns no documents [model]', async () => {
+    // An empty selection cannot produce a statement or accounts.
+    const { TemporaryError } = jest.requireActual<typeof import('../../../errors')>('../../../errors')
+    const pickDocuments = global.ZenMoney.pickDocuments as jest.Mock
+    pickDocuments.mockResolvedValue([])
+    const failure = await scrape({}).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(TemporaryError)
+    expect(failure.message).toBe('Select at least one ForteBank PDF statement.')
+    expect(global.ZenMoney.locale).toBe('en')
+  })
+
   it('should handle errors gracefully', async () => {
     const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => { })
     parsePdfMock.mockRejectedValue(new Error('PDF Error'))
@@ -155,27 +162,33 @@ describe('Fortebank KZ Scraper', () => {
   it('should read pdfs sequentially', async () => {
     let resolveFirst: ((value: { text: string }) => void) | undefined
 
+    let markStarted: () => void
+    const firstStarted = new Promise<void>(resolve => { markStarted = resolve })
     parsePdfMock
       .mockImplementationOnce(async () => await new Promise(resolve => {
         resolveFirst = resolve
+        markStarted()
       }))
       .mockResolvedValueOnce({ text: 'second pdf text' })
 
-    const promise = readPdfTextsSequentially(['first-blob', 'second-blob'] as any)
+    const pickDocuments = global.ZenMoney.pickDocuments as jest.Mock
+    pickDocuments.mockResolvedValue(['first-blob', 'second-blob'])
+    const promise = scrape({})
 
-    await Promise.resolve()
+    await firstStarted
 
     expect(parsePdfMock).toHaveBeenCalledTimes(1)
     expect(parsePdfMock).toHaveBeenNthCalledWith(1, 'first-blob')
 
     resolveFirst?.({ text: 'first pdf text' })
 
-    await expect(promise).resolves.toEqual(['first pdf text', 'second pdf text'])
+    await promise
+    expect(detectLocaleMock.mock.calls).toEqual([['first pdf text'], ['second pdf text']])
     expect(parsePdfMock).toHaveBeenCalledTimes(2)
     expect(parsePdfMock).toHaveBeenNthCalledWith(2, 'second-blob')
   })
 
-  it('should relink counterpart movement to known internal account by sync id', () => {
+  it('should relink counterpart movement to known internal account by sync id', async () => {
     const accounts = [
       { id: 'card-1', syncIds: ['KZ000000000000000001'] },
       { id: 'deposit-1', syncIds: ['KZ000000000000000003'] }
@@ -209,7 +222,12 @@ describe('Fortebank KZ Scraper', () => {
       ]
     }]
 
-    const [transaction] = relinkInternalTransfers(accounts, transactions)
+    const pickDocuments = global.ZenMoney.pickDocuments as jest.Mock
+    pickDocuments.mockResolvedValue(['card', 'deposit'])
+    convertAccountMock.mockReturnValueOnce(accounts[0]).mockReturnValueOnce(accounts[1])
+    parseTransactionsMock.mockReturnValueOnce([{}]).mockReturnValueOnce([])
+    convertTransactionMock.mockReturnValueOnce(transactions[0])
+    const { transactions: [transaction] } = await scrape({})
     expect(transaction.movements[1].account).toEqual({ id: 'deposit-1' })
   })
 })

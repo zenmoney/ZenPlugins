@@ -1,4 +1,6 @@
 import { ScrapeFunc, Account, Transaction, AccountReferenceByData } from '../../types/zenmoney'
+import { TemporaryError } from '../../errors'
+import { ui } from '../../common/ui'
 import { parsePdf } from '../../common/pdfUtils'
 import { Preferences } from './models'
 import { detectLocale, splitSections, parseHeader, parseTransactions } from './parser'
@@ -6,18 +8,18 @@ import { isAccountStatement, parseAccountHeader, parseAccountTransactions } from
 import { isDepositStatement, parseDepositHeader } from './deposit-parser'
 import { convertAccount, convertDeposit, convertTransaction } from './converters'
 
-export async function readPdfTextsSequentially (blobs: Blob[], readPdf: typeof parsePdf = parsePdf): Promise<string[]> {
+async function readPdfTextsSequentially (blobs: Blob[]): Promise<string[]> {
   const texts: string[] = []
 
   for (const blob of blobs) {
-    const { text } = await readPdf(blob)
+    const { text } = await parsePdf(blob)
     texts.push(text)
   }
 
   return texts
 }
 
-export function relinkInternalTransfers (accounts: Account[], transactions: Transaction[]): Transaction[] {
+function relinkInternalTransfers (accounts: Account[], transactions: Transaction[]): Transaction[] {
   const accountBySyncId = new Map<string, Account>()
 
   for (const account of accounts) {
@@ -48,7 +50,9 @@ export function relinkInternalTransfers (accounts: Account[], transactions: Tran
 }
 
 export const scrape: ScrapeFunc<Preferences> = async () => {
-  const blobs = await ZenMoney.pickDocuments(['application/pdf'], true)
+  ZenMoney.locale = 'en'
+  const blobs = await ui.pickDocuments({ mimeTypes: ['application/pdf'], allowMultipleSelection: true })
+  if (blobs.length === 0) throw new TemporaryError('Select at least one ForteBank PDF statement.')
   const texts = await readPdfTextsSequentially(blobs)
 
   const accounts: Account[] = []
