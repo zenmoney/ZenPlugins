@@ -1,11 +1,15 @@
 import { FetchFunc } from '../../common/network'
 import { generateUUID } from '../../common/utils'
-import { getOptArray, getOptBoolean, getOptString } from '../../types/get'
+import { getOptArray, getOptBoolean, getOptNumber, getOptString } from '../../types/get'
 import { createDeviceNonce, encryptAuth, encryptLogin } from './crypto'
+import { bankDateText, bankIdentifier, readBankDate, readBankDay } from './converters'
 import { AkbankFetchApi, APP_VERSION } from './fetchApi'
 import { AccountFetchParams, AuthSession, DeviceIdentity, FirstFactor, Preferences } from './types'
 
 const MAX_TRANSACTION_PAGES = 100
+const ISTANBUL_UTC_OFFSET_MS = 3 * 60 * 60 * 1000
+const DEPOSIT_STATEMENT_PATH = 'Mobile/MobileDeposit/DepositAccountStatement2'
+const DEPOSIT_STATEMENT_NEXT_PATH = 'Mobile/MobileDeposit/DepositAccountStatement8'
 const AUTH_TYPE = 'MBL-RTL-SMR-MBB'
 const OTHER_AUTH_TYPE = 'MBB'
 
@@ -27,6 +31,10 @@ export class AkbankApi {
   }
 
   async beginColdAuth (preferences: Preferences): Promise<FirstFactor> {
+    const secureServerType = await this.fetchApi.checkSecureServerStatus(preferences.login, this.deviceOs())
+    console.info('Akbank secure-server status', { secureServerType })
+    console.assert(secureServerType !== 'Seal' && secureServerType !== 'SealOctopus',
+      'Akbank requires its secure-server login for this customer', { secureServerType })
     const loginType = preferences.login.length === 11 ? 'TCKN' : 'MBB'
     const body = await this.fetchApi.request(
       'Mobile/MobileDirektAuthentication/DirektAuthentication1',
@@ -35,7 +43,7 @@ export class AkbankApi {
         PushNotificationToken: null,
         isNfc: false,
         navigationParameters: null,
-        ...this.authFields(loginType, { hardOtpFlag: true })
+        ...this.authFields(loginType, true)
       },
       {
         igsEnc: encryptAuth(preferences.password, this.identity.clientUid),
@@ -55,8 +63,10 @@ export class AkbankApi {
       hardOtpFlag: getOptBoolean(body, 'hardOtpFlag'),
       otpIdPresent: isNonBlank(getOptString(body, 'otpId'))
     })
+    const customerNo = readCustomerNo(body)
+    if (customerNo === undefined) console.info('Akbank first login response has no customer number', { loginType })
     return {
-      login: getOptString(body, 'mbb') ?? preferences.login,
+      customerNo: customerNo ?? (loginType === 'MBB' ? preferences.login : null),
       tokenSessionId: this.fetchApi.getTokenSessionId()
     }
   }
@@ -64,14 +74,37 @@ export class AkbankApi {
   async verifySmsOtp (firstFactor: FirstFactor, otp: string): Promise<AuthSession> {
     console.assert(firstFactor.tokenSessionId === this.fetchApi.getTokenSessionId(), 'Akbank SMS verification session changed unexpectedly')
     const body = await this.fetchApi.request('Mobile/MobileDirektAuthentication/DirektAuthentication2', {
-      mbb: firstFactor.login,
+      mbb: firstFactor.customerNo,
       hardOtpEnc: null,
       hceActiveDemo: false,
       isMCADummyRequest: false,
       employeeVersionFlag: false,
       otpEnc: encryptAuth(otp, this.identity.clientUid),
       softOtpEnc: null,
-      ...this.authFields('MBB')
+      captchaEnc: null,
+      phoneNumber: null,
+      countryCallingCodeId: null,
+      kullAdiEnc: null,
+      clientUID: this.identity.clientUid,
+      deviceOs: null,
+      isCracked: null,
+      userAgent: null,
+      channelType: null,
+      deviceType: null,
+      carrier: null,
+      imei: null,
+      connectionType: null,
+      deviceOsType: null,
+      deviceVersion: null,
+      softOtpFlag: null,
+      channelKey: null,
+      hardOtpFlag: null,
+      androidUID: null,
+      singleFactorStatus: null,
+      singleFactorLoginType: null,
+      decreaseTime: null,
+      flowId: null,
+      authorizationId: null
     })
     this.updateRegistration(body)
     return this.getSession()
@@ -87,19 +120,39 @@ export class AkbankApi {
         clientDeviceID: deviceClientId,
         changeKey: true,
         smartPhoneDeviceClientID: null,
-        hceActiveDemo: true,
+        hceActiveDemo: false,
         clientDeviceIDWithTimeStamp: encryptLogin(`${Date.now()}${deviceClientId}`, tripleDesKey),
         faceRecognitionFlag: false,
-        hasFaceModel: false,
+        hasFaceData: false,
         employeeVersionFlag: false,
         isNfc: false,
         navigationParameters: null,
-        ...this.authFields(OTHER_AUTH_TYPE, {
-          channelKey: AUTH_TYPE,
-          uniqueUserId: this.identity.clientUid
-        })
+        captchaEnc: null,
+        phoneNumber: null,
+        countryCallingCodeId: null,
+        kullAdiEnc: null,
+        clientUID: this.identity.clientUid,
+        deviceOs: this.deviceOs(),
+        isCracked: '0',
+        userAgent: null,
+        channelType: OTHER_AUTH_TYPE,
+        deviceType: 'SMARTPHONE',
+        carrier: '',
+        imei: this.identity.clientUid,
+        connectionType: 'WIFI',
+        deviceOsType: 'Android',
+        deviceVersion: APP_VERSION,
+        softOtpFlag: null,
+        channelKey: AUTH_TYPE,
+        hardOtpFlag: false,
+        androidUID: null,
+        singleFactorStatus: null,
+        singleFactorLoginType: null,
+        decreaseTime: false,
+        flowId: null,
+        authorizationId: null
       },
-      { igsEnc: encryptLogin(password, tripleDesKey) }
+      { igsEnc: encryptLogin(password, tripleDesKey), storedRegistration: true }
     )
     this.updateRegistration(body)
     return this.getSession()
@@ -116,9 +169,10 @@ export class AkbankApi {
   async fetchTransactions (
     params: AccountFetchParams,
     fromDate: Date,
-    toDate: Date
+    toDate?: Date
   ): Promise<unknown[]> {
     if (params.type === 'deposit') return await this.fetchDepositTransactions(params.accountId, fromDate, toDate)
+    if (params.type === 'prepaid') return []
     return await this.fetchCreditCardTransactions(params.cardId, params.isAdditionalCard, fromDate, toDate)
   }
 
@@ -133,52 +187,59 @@ export class AkbankApi {
     }
   }
 
-  private async fetchDepositTransactions (accountId: string, fromDate: Date, toDate: Date): Promise<unknown[]> {
+  private async fetchDepositTransactions (accountId: string, fromDate: Date, toDate?: Date): Promise<unknown[]> {
     const operations: unknown[] = []
-    let hasMore = false
-    let page = 0
-    do {
-      console.assert(page < MAX_TRANSACTION_PAGES, 'Akbank deposit transaction pagination limit exceeded', {
-        accountId,
-        page
-      })
-      const body = await this.fetchApi.request('Mobile/MobileDeposit/DepositAccountStatement2', {
-        accountId,
-        date2: formatDate(fromDate),
-        date1: formatDate(toDate),
-        minSrgTutar: '',
-        maxSrgTutar: '',
-        narHareketiGosterme: false,
-        aciklama: ''
-      })
+    // DepositAccountStatement2 requires concrete date-only bounds (`date1`, `date2`). A nullish `toDate` imposes
+    // no upper-date filter on the result, so `toDate ?? new Date()` requests up to the bank's current date in
+    // Istanbul time (UTC+3, no DST since 2016) to cover all recorded operations. Returned zone-less dates stay in
+    // the runtime's local zone (`readBankDate`) until a real statement confirms the server's processing zone.
+    let body = await this.fetchApi.request(DEPOSIT_STATEMENT_PATH, {
+      accountId,
+      date1: formatDate(fromDate),
+      date2: formatDate(toDate ?? new Date()),
+      minSrgTutar: '',
+      maxSrgTutar: '',
+      narHareketiGosterme: false,
+      aciklama: ''
+    })
+    let pages = 1
+    for (;;) {
       operations.push(...(getOptArray(body, 'accountExtractList') ?? []))
-      hasMore = getOptBoolean(body, 'devamFlag') ?? false
-      page += 1
-    } while (hasMore)
-    return operations
+      if (getOptBoolean(body, 'devamFlag') !== true) return operations
+      console.assert(pages < MAX_TRANSACTION_PAGES, 'Akbank deposit transaction pagination limit exceeded', {
+        accountId,
+        page: pages
+      })
+      body = await this.fetchApi.request(DEPOSIT_STATEMENT_NEXT_PATH, {})
+      pages += 1
+    }
   }
 
   private async fetchCreditCardTransactions (
     cardId: string,
     isAdditionalCard: boolean,
     fromDate: Date,
-    toDate: Date
+    toDate?: Date
   ): Promise<unknown[]> {
     const first = await this.fetchCreditCardStatement(cardId, isAdditionalCard, null)
     const operations = [...(getOptArray(first, 'transactionsWithinPeriod') ?? [])]
     const statementDates = extractStatementDates(getOptArray(first, 'CutOffDateArr') ?? [])
     for (const statementDate of statementDates) {
-      const parsed = parseCutOffDate(statementDate)
+      const parsed = readBankDate(statementDate)
       if (parsed !== null && parsed.getTime() < fromDate.getTime() - 40 * 24 * 60 * 60 * 1000) continue
       const body = await this.fetchCreditCardStatement(cardId, isAdditionalCard, statementDate)
       operations.push(...(getOptArray(body, 'transactionsWithinPeriod') ?? []))
     }
     const pending = await this.fetchPendingCreditCardTransactions(cardId, isAdditionalCard)
-    operations.push(...pending.map(markPendingOperation))
+    operations.push(...pending)
+    // The requested interval is inclusive by day. `startDate` reaches the plugin as UTC midnight of the chosen day
+    // (`preferences.xml`), so a bound is read in UTC; the upper bound also covers its local day, because a bound
+    // built as local midnight reads a day early east of UTC.
+    const fromDay = utcDay(fromDate)
+    const toDay = toDate == null ? undefined : Math.max(utcDay(toDate), localDay(toDate))
     return deduplicateOperations(operations).filter(operation => {
-      const rawDate = getOptString(operation, 'transactionTimeStamp') ?? getOptString(operation, 'Date')
-      const date = rawDate === undefined ? null : parseOperationDate(rawDate)
-      return date === null || (date.getTime() >= fromDate.getTime() && date.getTime() <= toDate.getTime())
+      const day = readBankDay(bankDateText(operation, true, ''))
+      return day === null || (day >= fromDay && (toDay === undefined || day <= toDay))
     })
   }
 
@@ -214,31 +275,32 @@ export class AkbankApi {
     return getOptArray(body, 'transactionsWithinPeriod') ?? []
   }
 
-  private authFields (
-    channelType: string,
-    overrides: { channelKey?: string, uniqueUserId?: string, hardOtpFlag?: boolean } = {}
-  ): Record<string, unknown> {
+  private deviceOs (): string {
     const manufacturer = ZenMoney.device?.manufacturer?.trim().toUpperCase()
     const model = manufacturer === undefined || manufacturer === '' ? this.identity.model : `${manufacturer} ${this.identity.model}`
+    return `ANDROID 15|V${APP_VERSION}|${model}|TR|${createDeviceNonce(this.identity.clientUid)}|${this.identity.model}`
+  }
+
+  private authFields (channelType: string, hardOtpFlag = false): Record<string, unknown> {
     return {
       captchaEnc: null,
       phoneNumber: null,
       countryCallingCodeId: null,
       kullAdiEnc: null,
       clientUID: this.identity.clientUid,
-      deviceOs: `ANDROID 15|V${APP_VERSION}|${model}|TR|${createDeviceNonce(this.identity.clientUid)}|${this.identity.model}`,
+      deviceOs: this.deviceOs(),
       isCracked: '0',
       userAgent: createUserAgent(this.identity.model),
       channelType,
       deviceType: 'SMARTPHONE',
       carrier: '',
-      imei: overrides.uniqueUserId ?? this.identity.clientUid,
+      imei: this.identity.clientUid,
       connectionType: 'WIFI',
       deviceOsType: 'Android',
       deviceVersion: APP_VERSION,
       softOtpFlag: 'True',
-      channelKey: overrides.channelKey ?? null,
-      hardOtpFlag: overrides.hardOtpFlag ?? false,
+      channelKey: null,
+      hardOtpFlag,
       androidUID: this.identity.clientUid,
       singleFactorStatus: null,
       singleFactorLoginType: null,
@@ -270,7 +332,6 @@ export function createDeviceIdentity (): DeviceIdentity {
 
 const WEBVIEW_CHROME_VERSION = '158.0.0.0'
 
-// Android WebView user agent, the kind the official app sends for the same field.
 function createUserAgent (model: string): string {
   return `Mozilla/5.0 (Linux; Android 15; ${model}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/${WEBVIEW_CHROME_VERSION} Mobile Safari/537.36`
 }
@@ -283,10 +344,21 @@ function normalizeDeviceModel (value: unknown): string {
 
 function formatDate (date: Date): string {
   console.assert(!Number.isNaN(date.getTime()), 'Akbank transaction request date is invalid')
-  const year = date.getUTCFullYear()
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(date.getUTCDate()).padStart(2, '0')
-  return `${day}.${month}.${year}`
+  // The endpoint filters by the bank's own calendar dates, so a bound is read in Istanbul (UTC+3 all year, no DST
+  // since 2016), not in UTC or in the host zone the official app sends its screen dates from.
+  const bankDate = new Date(date.getTime() + ISTANBUL_UTC_OFFSET_MS)
+  const year = bankDate.getUTCFullYear()
+  const month = String(bankDate.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(bankDate.getUTCDate()).padStart(2, '0')
+  return `${day}/${month}/${year}`
+}
+
+function utcDay (date: Date): number {
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+}
+
+function localDay (date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
 function extractStatementDates (items: unknown[]): string[] {
@@ -301,29 +373,19 @@ function extractStatementDates (items: unknown[]): string[] {
 function deduplicateOperations (operations: unknown[]): unknown[] {
   const seen = new Set<string>()
   return operations.filter(operation => {
-    const key = getOptString(operation, 'Id') ?? getOptString(operation, 'transactionKey') ??
-      JSON.stringify([getOptString(operation, 'Date'), getOptString(operation, 'Description'), getOptString(operation, 'Amount')])
+    const key = bankIdentifier(operation)
+    if (key === null) return true
     if (seen.has(key)) return false
     seen.add(key)
     return true
   })
 }
 
-function markPendingOperation (operation: unknown): unknown {
-  console.assert(operation !== null && typeof operation === 'object' && !Array.isArray(operation), 'Akbank pending card transaction has an unexpected shape')
-  return { ...(operation as Record<string, unknown>), __akbankHold: true }
-}
-
-function parseCutOffDate (value: string): Date | null {
-  const match = value.match(/^(\d{2})[./-](\d{2})[./-](\d{4})$/)
-  if (match === null) return null
-  return new Date(Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1])))
-}
-
-function parseOperationDate (value: string): Date | null {
-  const parsed = new Date(value)
-  if (!Number.isNaN(parsed.getTime())) return parsed
-  return parseCutOffDate(value)
+function readCustomerNo (body: unknown): string | undefined {
+  const value = getOptString(body, 'customerNo') ?? getOptNumber(body, 'customerNo')
+  if (typeof value === 'string') return value.trim() === '' ? undefined : value
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value)
+  return undefined
 }
 
 function isNonBlank (value?: string): value is string {

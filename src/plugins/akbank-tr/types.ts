@@ -18,6 +18,20 @@ export interface AuthSession extends DeviceIdentity {
   tokenSessionId: string
 }
 
+export interface StoredSessionRejectionContext {
+  reason: 'prohibited' | 'ccClientKeyWS'
+}
+
+export class StoredSessionRejectedError extends Error {
+  readonly context: StoredSessionRejectionContext
+
+  constructor (context: StoredSessionRejectionContext) {
+    super('Akbank rejected the stored device registration')
+    this.name = 'StoredSessionRejectedError'
+    this.context = context
+  }
+}
+
 export interface DepositFetchParams {
   type: 'deposit'
   accountId: string
@@ -29,7 +43,12 @@ export interface CreditCardFetchParams {
   isAdditionalCard: boolean
 }
 
-export type AccountFetchParams = DepositFetchParams | CreditCardFetchParams
+export interface PrepaidCardFetchParams {
+  type: 'prepaid'
+  cardId: string
+}
+
+export type AccountFetchParams = DepositFetchParams | CreditCardFetchParams | PrepaidCardFetchParams
 
 export interface ConvertedAccount {
   account: Account
@@ -37,6 +56,6 @@ export interface ConvertedAccount {
 }
 
 export interface FirstFactor {
-  login: string
+  customerNo: string | null
   tokenSessionId: string
 }

@@ -4,7 +4,7 @@ import { getOptNumber, getOptString } from '../../types/get'
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
 import { AkbankApi, createDeviceIdentity } from './api'
 import { convertAccounts, convertTransaction } from './converters'
-import { AuthSession, DeviceIdentity, Preferences } from './types'
+import { AuthSession, DeviceIdentity, Preferences, StoredSessionRejectedError } from './types'
 
 const AUTH_STORAGE_KEY = 'authSession'
 const DEVICE_STORAGE_KEY = 'deviceIdentity'
@@ -27,7 +27,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({
   const transactions: ExtendedTransaction[] = []
   for (const converted of convertedAccounts) {
     if (ZenMoney.isAccountSkipped(converted.account.id)) continue
-    const operations = await api.fetchTransactions(converted.fetchParams, fromDate, toDate ?? new Date())
+    const operations = await api.fetchTransactions(converted.fetchParams, fromDate, toDate)
     for (const operation of operations) transactions.push(convertTransaction(operation, converted.account))
   }
   saveSession(api.getSession())
@@ -45,8 +45,15 @@ async function authorize (preferences: Preferences, isInBackground: boolean): Pr
       identity: toIdentity(storedSession),
       session: storedSession
     })
-    await api.hotLogin(preferences.password)
-    return api
+    try {
+      await api.hotLogin(preferences.password)
+      return api
+    } catch (error) {
+      if (!(error instanceof StoredSessionRejectedError)) throw error
+      console.info('Stored Akbank device registration was rejected; starting cold authorization', error.context)
+      clearSession()
+      return await coldAuth(preferences, toIdentity(storedSession), isInBackground)
+    }
   }
 
   if (storedValue !== undefined && storedValue !== null) {
@@ -98,6 +105,11 @@ function isValidCitizenId (value: string): boolean {
   const tenth = ((oddSum * 7 - evenSum) % 10 + 10) % 10
   const eleventh = digits.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10
   return digits[9] === tenth && digits[10] === eleventh
+}
+
+function clearSession (): void {
+  ZenMoney.setData(AUTH_STORAGE_KEY, null)
+  ZenMoney.saveData()
 }
 
 function saveSession (session: AuthSession): void {

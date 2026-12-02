@@ -1,5 +1,3 @@
-import SHA256 from 'crypto-js/sha256'
-
 import { getOptArray, getOptBoolean, getOptNumber, getOptString } from '../../types/get'
 import {
   Account,
@@ -7,7 +5,6 @@ import {
   AccountType,
   DepositOrLoan,
   ExtendedTransaction,
-  Merchant,
   Movement,
   NonParsedMerchant
 } from '../../types/zenmoney'
@@ -30,6 +27,13 @@ interface RawCreditCardEntity {
   naturalSyncIds: string[]
   accountKind: 'card' | 'additional-card' | 'virtual-card'
   isAdditionalCard: boolean
+}
+
+interface RawPrepaidCardEntity {
+  raw: unknown
+  id: string
+  balance: number
+  naturalSyncIds: string[]
 }
 
 const ACCOUNT_COLLECTIONS = [
@@ -66,21 +70,16 @@ const METAL_INSTRUMENTS: Record<string, string> = {
   platinumAccounts: 'XPT'
 }
 
-const GENERIC_COMMENTS = new Set([
-  'hesap hareketi',
-  'hesap işlemi',
-  'işlem',
-  'kart işlemi',
-  'kredi kartı işlemi'
-])
-
 export function convertAccounts (apiAccounts: unknown): ConvertedAccount[] {
   const debitCards = getOptArray(apiAccounts, 'debitCardList') ?? []
   const rawAccounts = collectAccountEntities(apiAccounts, debitCards)
   const rawCreditCards = collectCreditCardEntities(apiAccounts)
+  const rawPrepaidCards = collectPrepaidCardEntities(apiAccounts)
+  logUnsupportedProducts(apiAccounts)
   const allNaturalIds = [
     ...rawAccounts.flatMap(item => [...item.naturalSyncIds, ...item.linkedCards]),
-    ...rawCreditCards.flatMap(item => item.naturalSyncIds)
+    ...rawCreditCards.flatMap(item => item.naturalSyncIds),
+    ...rawPrepaidCards.flatMap(item => item.naturalSyncIds)
   ]
   const counts = countValues(allNaturalIds)
 
@@ -102,7 +101,14 @@ export function convertAccounts (apiAccounts: unknown): ConvertedAccount[] {
       fetchParams: { type: 'creditCard' as const, cardId: entity.id, isAdditionalCard: entity.isAdditionalCard }
     }
   })
-  return [...convertedDeposits, ...convertedCreditCards]
+  const convertedPrepaidCards = rawPrepaidCards.map(entity => {
+    const naturalSyncIds = entity.naturalSyncIds.filter(value => counts.get(value) === 1)
+    return {
+      account: convertPrepaidCard(entity, naturalSyncIds),
+      fetchParams: { type: 'prepaid' as const, cardId: entity.id }
+    }
+  })
+  return [...convertedDeposits, ...convertedCreditCards, ...convertedPrepaidCards]
 }
 
 export function convertTransaction (operation: unknown, account: Account): ExtendedTransaction {
@@ -111,55 +117,45 @@ export function convertTransaction (operation: unknown, account: Account): Exten
   const direction = firstString(operation, ['brAlFlg', 'borcAlacak'])
   const sum = applyDirection(parseAmount(amountText, 'transaction amount'), direction, amountText)
   const operationCurrency = normalizeCurrency(firstString(operation, ['Currency', 'dovizAdi', 'currency'], account.instrument))
-  console.assert(operationCurrency === account.instrument, 'Akbank transaction currency differs from account currency without a converted amount', {
-    accountId: account.id,
-    accountCurrency: account.instrument,
-    operationCurrency
-  })
-  const rawDate = firstString(operation, ['transactionTimeStamp', 'accountActivityTimestamp', 'Date', 'islmTrh'])
-  const date = parseBankDate(rawDate)
+  const invoice = operationCurrency === account.instrument ? null : { sum, instrument: operationCurrency }
+  const date = parseBankDate(bankDateText(operation, isCard))
   const description = normalizeText(firstString(operation, ['Description', 'aciklama'], ''))
-  const identifier = normalizeIdentifier(firstString(operation, ['Id', 'id', 'transactionKey', 'recNbr'], '')) ??
-    createMovementId(account.id, date, sum, description)
+  const identifier = bankIdentifier(operation)
   const movement: Movement = {
     id: identifier,
     account: { id: account.id },
-    invoice: null,
-    sum,
+    invoice,
+    sum: invoice === null ? sum : null,
     fee: 0
   }
-  const hold = getOptBoolean(operation, '__akbankHold') ?? false
-  const internalTransfer = isInternalTransfer(description)
-  if (internalTransfer) {
+  const hold = isCard ? cardHold(direction) : false
+  if (isInternalTransfer(description)) {
     return {
       hold,
       date,
-      movements: [movement, {
-        id: null,
-        account: {
-          type: null,
-          instrument: account.instrument,
-          company: null,
-          syncIds: extractIdentifiers(description)
-        },
-        invoice: null,
-        sum: -sum,
-        fee: 0
-      }],
+      movements: [movement],
       merchant: null,
-      comment: null,
-      groupKeys: makeTransferGroupKeys(identifier, date, account.instrument, sum, description)
+      comment: description,
+      groupKeys: makeTransferGroupKeys(identifier, date, operationCurrency, sum, description)
     }
   }
 
-  const merchant = isCard && sum < 0 ? parseMerchant(description, operation) : null
+  const merchant = isCard && sum < 0 ? parseMerchant(description) : null
   return {
     hold,
     date,
     movements: [movement],
     merchant,
-    comment: merchant === null ? usefulComment(description) : null
+    comment: merchant === null ? description : null
   }
+}
+
+export function bankIdentifier (operation: unknown): string | null {
+  return normalizeIdentifier(firstString(operation, ['Id', 'id', 'transactionKey', 'recNbr'], ''))
+}
+
+export function bankDateText (operation: unknown, isCard: boolean, fallback?: string): string {
+  return firstString(operation, isCard ? ['Date', 'transactionTimeStamp'] : ['islmTrh', 'accountActivityTimestamp'], fallback)
 }
 
 function collectAccountEntities (apiAccounts: unknown, debitCards: unknown[]): RawAccountEntity[] {
@@ -251,6 +247,33 @@ function collectCreditCardEntities (apiAccounts: unknown): RawCreditCardEntity[]
   return Array.from(byId.values()).sort((left, right) => creditCardAccountId(left).localeCompare(creditCardAccountId(right)))
 }
 
+function collectPrepaidCardEntities (apiAccounts: unknown): RawPrepaidCardEntity[] {
+  const byId = new Map<string, RawPrepaidCardEntity>()
+  for (const raw of getOptArray(apiAccounts, 'prepaidCardList') ?? []) {
+    const id = requiredString(raw, ['Id', 'id'], 'Akbank prepaid-card identifier is missing', { source: 'prepaidCardList' })
+    const balanceText = requiredString(raw, ['bakiye'], 'Akbank prepaid-card balance is missing', { id })
+    const cardNumber = normalizeCardNumber(firstString(raw, ['kartNo'], ''))
+    const entity: RawPrepaidCardEntity = {
+      raw,
+      id,
+      balance: parseAmount(balanceText, 'prepaid-card balance'),
+      naturalSyncIds: cardNumber === null ? [] : [cardNumber]
+    }
+    const previous = byId.get(id)
+    if (previous !== undefined) {
+      console.assert(previous.balance === entity.balance, 'Akbank returned conflicting duplicate prepaid-card entities', {
+        id,
+        previousBalance: previous.balance,
+        balance: entity.balance
+      })
+      previous.naturalSyncIds = unique([...previous.naturalSyncIds, ...entity.naturalSyncIds])
+    } else {
+      byId.set(id, entity)
+    }
+  }
+  return Array.from(byId.values()).sort((left, right) => left.id.localeCompare(right.id))
+}
+
 function convertDepositAccount (entity: RawAccountEntity, syncIds: string[]): Account {
   const title = normalizeText(firstString(entity.raw, ['hesapAdi', 'hesapTuruAdi', 'Description'], 'Akbank Hesabı')) ?? 'Akbank Hesabı'
   const isTerm = TERM_ACCOUNT_COLLECTIONS.has(entity.source) || getOptBoolean(entity.raw, 'isVadeli') === true
@@ -300,6 +323,7 @@ function convertDepositAccount (entity: RawAccountEntity, syncIds: string[]): Ac
 }
 
 function convertCreditCard (entity: RawCreditCardEntity, syncIds: string[], accountId: string): AccountOrCard {
+  logForeignCurrencyDebt(entity)
   const availableText = firstString(entity.raw, ['availableLimit', 'cardAvailableLimit'], '')
   const limitText = firstString(entity.raw, ['TotalLimit', 'totalLimit'], '')
   const available = availableText === '' ? null : parseAmount(availableText, 'credit-card available limit')
@@ -328,6 +352,42 @@ function creditCardAccountId (entity: RawCreditCardEntity): string {
   return `akbank:${entity.accountKind}:${entity.id}`
 }
 
+function convertPrepaidCard (entity: RawPrepaidCardEntity, naturalSyncIds: string[]): AccountOrCard {
+  return {
+    id: `akbank:prepaid:${entity.id}`,
+    type: AccountType.ccard,
+    title: normalizeText(firstString(entity.raw, ['kartTipiDesc', 'kartTipi'], 'Prepaid Kart')) ?? 'Prepaid Kart',
+    instrument: 'TRY',
+    syncIds: naturalSyncIds.length > 0 ? naturalSyncIds : [`akbank:prepaid:${entity.id}`],
+    balance: entity.balance,
+    creditLimit: 0
+  }
+}
+
+function logUnsupportedProducts (apiAccounts: unknown): void {
+  const istanbulCards = getOptArray(apiAccounts, 'istanbulKartLists') ?? []
+  if (istanbulCards.length > 0) {
+    console.info('Akbank returned Istanbulkart cards that are not synchronized', { count: istanbulCards.length })
+  }
+  const flexibleAccounts = getOptArray(apiAccounts, 'flexibleAccountList') ?? []
+  if (flexibleAccounts.length > 0) {
+    console.info('Akbank returned flexible saving accounts that are not synchronized', { count: flexibleAccounts.length })
+  }
+}
+
+function logForeignCurrencyDebt (entity: RawCreditCardEntity): void {
+  const debts = [
+    { amountFields: ['ExtractDebtYp', 'RemainingExtractDebtYp'], currencyField: 'ExtractDebtYpCurrency' },
+    { amountFields: ['ExtractDebtYp2', 'RemainingExtractDebtYp2'], currencyField: 'ExtractDebtYpCurrency2' }
+  ].map(fields => ({
+    amount: firstString(entity.raw, fields.amountFields, ''),
+    currency: firstString(entity.raw, [fields.currencyField], '')
+  })).filter(debt => debt.amount !== '' || debt.currency !== '')
+  if (debts.length > 0) {
+    console.info('Akbank credit card has debt in another currency that its balance does not include', { debts })
+  }
+}
+
 function naturalAccountIds (raw: unknown): string[] {
   const iban = normalizeIdentifier(firstString(raw, ['ibanNumber', 'iban', 'ibanNumberFormatted'], ''))
   const accountNumber = normalizeIdentifier(firstString(raw, ['subeKoduHesapNo'], ''))
@@ -349,49 +409,9 @@ function linkedDebitCards (account: unknown, debitCards: unknown[]): string[] {
   }))
 }
 
-function parseMerchant (description: string | null, operation: unknown): Merchant | NonParsedMerchant | null {
+function parseMerchant (description: string | null): NonParsedMerchant | null {
   if (description === null || description === '') return null
-  const mcc = parseMcc(operation)
-  const separateTitle = normalizeText(firstString(operation, ['merchantName', 'merchantTitle'], ''))
-  if (separateTitle !== null) {
-    const separateCity = normalizeText(firstString(operation, ['merchantCity', 'city'], ''))
-    const separateCountry = normalizeText(firstString(operation, ['merchantCountry', 'country'], ''))
-    return {
-      title: separateTitle,
-      city: separateCity,
-      country: separateCountry,
-      mcc,
-      location: null
-    }
-  }
-  const doubleSlash = description.split('//').map(normalizeText).filter((value): value is string => value !== null && value !== '')
-  if (doubleSlash.length === 2) {
-    const place = parsePlace(doubleSlash[1])
-    if (place !== null) return merchant(doubleSlash[0], place.city, place.country, mcc)
-  }
-  const slashParts = description.split('/').map(normalizeText).filter((value): value is string => value !== null && value !== '')
-  if (slashParts.length >= 3 && /^[A-Z]{2,3}$/i.test(slashParts[slashParts.length - 1])) {
-    return merchant(slashParts.slice(0, -2).join(' / '), slashParts[slashParts.length - 2], slashParts[slashParts.length - 1], mcc)
-  }
-  const spaced = description.match(/^(.+?)\s{2,}(.+?)\s{2,}([A-Z]{2,3})$/i)
-  if (spaced !== null) return merchant(spaced[1], spaced[2], spaced[3], mcc)
-  return { fullTitle: description, mcc, location: null }
-}
-
-function parsePlace (value: string): { city: string, country: string } | null {
-  const match = value.match(/^(.+?)[/\s]+([A-Z]{2,3})$/i)
-  if (match === null) return null
-  return { city: normalizeText(match[1]) ?? match[1], country: match[2].toUpperCase() }
-}
-
-function merchant (title: string, city: string, country: string, mcc: number | null): Merchant {
-  return {
-    title: normalizeText(title) ?? title,
-    city: normalizeText(city),
-    country: country.toUpperCase(),
-    mcc,
-    location: null
-  }
+  return { fullTitle: description, mcc: null, location: null }
 }
 
 function applyDirection (amount: number, direction: string, rawAmount: string): number {
@@ -411,6 +431,14 @@ function applyDirection (amount: number, direction: string, rawAmount: string): 
   return amount
 }
 
+function cardHold (direction: string): boolean | null {
+  const normalized = direction.trim().toLocaleUpperCase('tr-TR')
+  if (normalized === 'P') return true
+  if (normalized === 'A' || normalized === 'B') return false
+  console.info('Akbank card transaction has an unknown state', { direction: normalized })
+  return null
+}
+
 function parseAmount (value: string, context: string): number {
   const cleaned = value.replace(/[^0-9,.-]/g, '')
   console.assert(cleaned !== '' && /\d/.test(cleaned), `Akbank ${context} is invalid`, { value })
@@ -426,36 +454,37 @@ function parseAmount (value: string, context: string): number {
   return amount
 }
 
-function parseMcc (operation: unknown): number | null {
-  const numeric = getOptNumber(operation, 'mcc') ?? getOptNumber(operation, 'MCC')
-  const text = firstString(operation, ['mcc', 'MCC', 'merchantCategoryCode'], '')
-  const mcc = numeric ?? (text === '' ? null : Number(text))
-  console.assert(mcc === null || (Number.isInteger(mcc) && mcc >= 0 && mcc <= 9999), 'Akbank merchant category code is invalid', {
-    mcc: text
-  })
-  return mcc
+export function readBankDate (value: string): Date | null {
+  if (/^\d{13}$/.test(value)) return new Date(Number(value))
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  const match = value.match(/^(\d{2})[./-](\d{2})[./-](\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/)
+  if (match === null) return null
+  return new Date(
+    Number(match[3]),
+    Number(match[2]) - 1,
+    Number(match[1]),
+    Number(match[4] ?? 0),
+    Number(match[5] ?? 0),
+    Number(match[6] ?? 0)
+  )
+}
+
+/** Day number of a bank date as the bank states it: a zone-less text in its written day, an instant (epoch milliseconds or a zoned ISO string) in UTC. */
+export function readBankDay (value: string): number | null {
+  const date = readBankDate(value)
+  if (date === null) return null
+  return /^\d{13}$/.test(value) || /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+    ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    : Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
 function parseBankDate (value: string): Date {
-  const epoch = /^\d{13}$/.test(value) ? Number(value) : NaN
-  if (Number.isFinite(epoch)) return new Date(epoch)
-  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
-    const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}+03:00`
-    const date = new Date(withZone)
-    console.assert(!Number.isNaN(date.getTime()), 'Akbank transaction date is invalid', { value })
-    return date
-  }
-  const match = value.match(/^(\d{2})[./-](\d{2})[./-](\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/)
-  console.assert(match !== null, 'Akbank transaction date has an unsupported format', { value })
-  const groups = match as RegExpMatchArray
-  return new Date(Date.UTC(
-    Number(groups[3]),
-    Number(groups[2]) - 1,
-    Number(groups[1]),
-    Number(groups[4] ?? 0) - 3,
-    Number(groups[5] ?? 0),
-    Number(groups[6] ?? 0)
-  ))
+  const date = readBankDate(value)
+  console.assert(date !== null, /^\d{4}-\d{2}-\d{2}T/.test(value) ? 'Akbank transaction date is invalid' : 'Akbank transaction date has an unsupported format', { value })
+  return date as Date
 }
 
 function normalizeCurrency (value: string): string {
@@ -492,11 +521,6 @@ function normalizeText (value?: string | null): string | null {
   return normalized === '' ? null : normalized
 }
 
-function usefulComment (description: string | null): string | null {
-  if (description === null || GENERIC_COMMENTS.has(description.toLocaleLowerCase('tr-TR'))) return null
-  return description
-}
-
 function isInternalTransfer (description: string | null): boolean {
   if (description === null) return false
   return /\b(virman|hesaplar(?:ı|i)m arası|kendi hesab(?:ı|i)m)\b/iu.test(description)
@@ -509,28 +533,24 @@ function extractIdentifiers (description: string | null): string[] | null {
 }
 
 function makeTransferGroupKeys (
-  identifier: string,
+  identifier: string | null,
   date: Date,
   instrument: string,
   sum: number,
   description: string | null
 ): Array<string | null> {
   const ibans = extractIdentifiers(description)
-  const day = date.toISOString().slice(0, 10)
   return [
-    `akbank:reference:${identifier}`,
+    identifier === null ? null : `akbank:reference:${identifier}`,
     ibans === null ? null : `akbank:iban:${ibans.sort().join(':')}:${Math.abs(sum).toFixed(8)}`,
-    `akbank:inner:${day}:${instrument}:${Math.abs(sum).toFixed(8)}`
+    `akbank:inner:${formatDay(date)}:${instrument}:${Math.abs(sum).toFixed(8)}`
   ]
 }
 
-function createMovementId (accountId: string, date: Date, sum: number, description: string | null): string {
-  return `generated:${SHA256(JSON.stringify([
-    accountId,
-    date.toISOString(),
-    sum,
-    description
-  ])).toString().slice(0, 24)}`
+function formatDay (date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 function requiredString (
