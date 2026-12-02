@@ -6,8 +6,9 @@ export function getOwnAccountTransferRate (description: string | null): number |
   if (match == null) return undefined
   if (match[1] === undefined) return null
   const rate = Number(match[1].replace(',', '.'))
-  assert(Number.isFinite(rate) && rate > 0, 'Invalid bank rate in own-account transfer')
-  return rate
+  assert(Number.isFinite(rate), 'Invalid bank rate in own-account transfer')
+  // Some tenge credits print zero when no exchange rate is available.
+  return rate === 0 ? null : rate
 }
 
 interface OwnAccountMovement {
