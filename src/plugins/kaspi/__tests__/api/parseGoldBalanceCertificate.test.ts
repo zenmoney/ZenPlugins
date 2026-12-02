@@ -1,3 +1,4 @@
+import loanStatement from './goldBalanceCertificateLoan.json'
 import statement from './goldBalanceCertificateWrapped.json'
 
 const parsePdf = jest.fn()
@@ -80,4 +81,20 @@ it('logs import metadata without exposing the account holder and identity number
     log.mockRestore()
     global.ZenMoney = previousZenMoney
   }
+})
+
+it('separates a wrapped loan credit label from the transaction details', () => {
+  // Complete PDF text from report 244421, build 291, with personal identifiers replaced.
+  assert(typeof loanStatement === 'string', 'Expected statement text')
+  const { transactions } = parseSinglePdfString(loanStatement, 'certificate')
+  expect(transactions).toHaveLength(62)
+  expect(transactions[2]).toEqual({
+    hold: false,
+    date: '2026-12-01T00:00:00.000',
+    amount: '+ 30 000,00',
+    originalAmount: null,
+    description: 'Кредит Наличными',
+    originString: '01.12.26 + 30 000,00 ₸ Зачисление кредита Кредит Наличными',
+    statementUid: 'certificate'
+  })
 })

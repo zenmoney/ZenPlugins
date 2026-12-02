@@ -302,6 +302,7 @@ function parseCertificateTransactions (text: string, statementUid: string): Stat
     const originString = row.trim()
       .replace(/^(.*?₸[ \t]+Перевод на свой)([ \t]{2,}\S[^\r\n]*)\r?\n[ \t]*счет[ \t]*$/m, '$1 счет$2')
       .replace(/^(.*?₸[ \t]+Поступление со)([ \t]{2,}\S[^\r\n]*)\r?\n[ \t]*своего счета[ \t]*$/m, '$1 своего счета$2')
+      .replace(/^(.*?₸[ \t]+Зачисление)([ \t]{2,}\S[^\r\n]*)\r?\n[ \t]*кредита[ \t]*$/m, '$1 кредита$2')
       .replace(/\s+/g, ' ')
     const fields = /^(\d{2}\.\d{2}\.\d{2}) ([+-] *[\d ]+,\d{2}) ₸ (?:\( *([+-]) *([\d ]+,\d{2}) ([A-Z]{3})\) )?(?:Перевод на свой счет|Поступление со своего счета|Зачисление кредита|Покупка|Пополнение|Перевод|Разное|Снятие) (.+)$/.exec(originString)
     assert(fields !== null, 'Unrecognized transaction in Kaspi balance certificate')
