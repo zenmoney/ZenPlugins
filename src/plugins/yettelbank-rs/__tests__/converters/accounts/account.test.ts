@@ -1,33 +1,53 @@
+import { AccountType } from '../../../../../types/zenmoney'
 import { convertAccounts } from '../../../converters'
-import { mockedAccountsResponse } from '../../../mocked_responses'
+import { ParsedStatement } from '../../../models'
+
+function statement (balanceDate: string, balance: number): ParsedStatement {
+  return {
+    account: {
+      accountNumber: '115000000000000000',
+      instrument: 'RSD',
+      balance,
+      balanceDate,
+      productName: 'Multivalutni račun - rezidenti'
+    },
+    transactions: []
+  }
+}
 
 describe('convertAccounts', () => {
-  it.each([
-    [
-      mockedAccountsResponse,
-      [
-        {
-          products: [
-            {
-              id: mockedAccountsResponse[0].id,
-              transactionNode: ''
-            }
-          ],
-          account: {
-            id: mockedAccountsResponse[0].id,
-            title: mockedAccountsResponse[0].name,
-            type: 'ccard',
-            instrument: mockedAccountsResponse[0].currency,
-            syncIds: [
-              mockedAccountsResponse[0].id
-            ],
-            balance: mockedAccountsResponse[0].balance,
-            creditLimit: 0
-          }
-        }
-      ]
-    ]
-  ])('converts current account', (apiAccounts, accounts) => {
-    expect(convertAccounts(apiAccounts)).toEqual(accounts)
+  it('merges monthly statements of one account and takes the latest balance regardless of file order', () => {
+    const september = statement('2026-09-30', 50046.03)
+    const october = statement('2026-10-31', 11072.98)
+
+    expect(convertAccounts([october, september])).toEqual([
+      {
+        id: '115000000000000000-RSD',
+        type: AccountType.checking,
+        title: 'Multivalutni račun - rezidenti',
+        instrument: 'RSD',
+        balance: 11072.98,
+        syncIds: ['115000000000000000']
+      }
+    ])
+  })
+
+  it('keeps different currencies as separate accounts', () => {
+    const rsd = statement('2026-10-31', 11072.98)
+    const eur: ParsedStatement = {
+      account: {
+        accountNumber: '115000000000000000',
+        instrument: 'EUR',
+        balance: 25.5,
+        balanceDate: '2026-10-31',
+        productName: 'Multivalutni račun - rezidenti'
+      },
+      transactions: []
+    }
+
+    expect(convertAccounts([rsd, eur]).map(a => a.id)).toEqual([
+      '115000000000000000-RSD',
+      '115000000000000000-EUR'
+    ])
   })
 })

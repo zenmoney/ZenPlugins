@@ -1,44 +1,34 @@
-import { AccountOrCard } from '../../types/zenmoney'
-
-// Stored in persistent storage
-export interface Auth {
-  cookieHeader: string
-}
-
-// Consists of everything that is needed in
-// authorized requests, e.g. socket handles, session tokens
-// Not stored!
-export interface Session {
-  auth: Auth
-}
-
-// Input preferences from schema in preferences.xml
 export interface Preferences {
-  login: string
-  password: string
+  startDate: string
 }
 
-export interface Product {
-  id: string
-  transactionNode: string
-}
-
-export interface ConvertResult {
-  products: Product[]
-  account: AccountOrCard
-}
-
-export interface AccountInfo {
-  id: string
-  name: string
-  currency: string
+export interface ParsedStatementAccount {
+  // Domestic account number printed on the statement (18-digit BBAN)
+  accountNumber: string
+  instrument: string
+  // Closing available funds ("Raspoloživa sredstva")
   balance: number
+  // Statement date ("Datum izvoda"), ISO 'YYYY-MM-DD'
+  balanceDate: string
+  // Product name ("Multivalutni račun - rezidenti"), for the account title
+  productName: string | null
 }
 
-export interface TransactionInfo {
-  isPending: boolean
-  date: Date
-  title: string
+export interface ParsedStatementTransaction {
+  // Stable bank reference ("Ref. [...]")
+  id: string
+  // Value date ("Dat. valute"), ISO 'YYYY-MM-DD'
+  date: string
+  // Signed amount in the account currency (uplata - isplata)
   amount: number
-  currency: string
+  // Original operation amount/currency for foreign card payments, else null
+  originalAmount: number | null
+  originalInstrument: string | null
+  // Merchant or operation description
+  description: string
+}
+
+export interface ParsedStatement {
+  account: ParsedStatementAccount
+  transactions: ParsedStatementTransaction[]
 }

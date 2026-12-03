@@ -2,7 +2,14 @@
 <provider>
     <id>yettelbank-rs</id>
     <company>15953</company>
-    <description>
-        Use your login and password from online.mobibanka.rs/
-    </description>
+    <codeRequired>true</codeRequired>
+    <api>public</api>
+    <description>Uvoz PDF izvoda Yettel Bank (Srbija) iz fajla. Podaci se obrađuju lokalno na uređaju i ne šalju se na internet.
+
+Kako preuzeti izvod:
+1. Otvorite aplikaciju Yettel Bank.
+2. Izaberite tekući račun.
+3. Otvorite listu izvoda i preuzmite mesečni izvod (PDF).
+
+Zatim ovde izaberite preuzeti fajl. Možete izabrati više izvoda odjednom — transakcije istog računa se spajaju, a ponovljene se automatski uklanjaju.</description>
 </provider>
