@@ -10,7 +10,8 @@ function statement (balanceDate: string, balance: number): ParsedStatement {
       balance,
       available: balance,
       balanceDate,
-      productName: 'Multivalutni račun - rezidenti'
+      productName: 'Multivalutni račun - rezidenti',
+      holderName: 'Petar Jovan Petrović'
     },
     transactions: []
   }
@@ -42,7 +43,8 @@ describe('convertAccounts', () => {
         balance: 25.5,
         available: 25.5,
         balanceDate: '2026-10-31',
-        productName: 'Multivalutni račun - rezidenti'
+        productName: 'Multivalutni račun - rezidenti',
+        holderName: 'Petar Jovan Petrović'
       },
       transactions: []
     }

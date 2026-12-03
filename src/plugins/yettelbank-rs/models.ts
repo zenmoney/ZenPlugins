@@ -9,6 +9,7 @@ export interface ParsedStatementAccount {
   available: number
   balanceDate: string
   productName: string | null
+  holderName: string | null
 }
 
 export interface ParsedStatementTransaction {

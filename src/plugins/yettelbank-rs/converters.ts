@@ -1,5 +1,5 @@
 import { Account, AccountType, Amount, Transaction } from '../../types/zenmoney'
-import { ParsedStatement, ParsedStatementTransaction } from './models'
+import { ParsedStatement, ParsedStatementAccount, ParsedStatementTransaction } from './models'
 
 function accountId (accountNumber: string, instrument: string): string {
   return `${accountNumber}-${instrument}`
@@ -30,10 +30,33 @@ export function convertAccounts (statements: ParsedStatement[]): Account[] {
   return accounts
 }
 
-function convertTransaction (raw: ParsedStatementTransaction, accountNumber: string, instrument: string): Transaction {
+function nameTokens (name: string): string[] {
+  return name.toUpperCase().split(/\s+/).filter(token => token !== '')
+}
+
+export function isOwnNameCounterparty (description: string, holderName: string | null): boolean {
+  if (holderName === null) {
+    return false
+  }
+  const holder = nameTokens(holderName)
+  if (holder.length < 2) {
+    return false
+  }
+  const counterparty = nameTokens(description.split(',')[0])
+  if (counterparty.length < 2 || !counterparty.every(token => holder.includes(token))) {
+    return false
+  }
+  const first = holder[0]
+  const last = holder[holder.length - 1]
+  return counterparty.includes(first) && counterparty.includes(last)
+}
+
+function convertTransaction (raw: ParsedStatementTransaction, account: ParsedStatementAccount): Transaction {
+  const { accountNumber, instrument } = account
   const invoice: Amount | null = raw.originalAmount !== null && raw.originalInstrument !== null && raw.originalInstrument !== instrument
     ? { sum: raw.originalAmount, instrument: raw.originalInstrument }
     : null
+  const ownName = isOwnNameCounterparty(raw.description, account.holderName)
   return {
     hold: false,
     date: new Date(`${raw.date}T00:00:00`),
@@ -46,14 +69,14 @@ function convertTransaction (raw: ParsedStatementTransaction, accountNumber: str
         fee: 0
       }
     ],
-    merchant: raw.description !== ''
+    merchant: raw.description !== '' && !ownName
       ? {
           fullTitle: raw.description,
           mcc: null,
           location: null
         }
       : null,
-    comment: null
+    comment: ownName ? raw.description : null
   }
 }
 
@@ -64,7 +87,7 @@ export function convertTransactions (statements: ParsedStatement[]): Transaction
     for (const raw of transactions) {
       const key = `${id}/${raw.id}`
       if (!byKey.has(key)) {
-        byKey.set(key, convertTransaction(raw, account.accountNumber, account.instrument))
+        byKey.set(key, convertTransaction(raw, account))
       }
     }
   }

@@ -63,6 +63,16 @@ function parseProductName (lines: string[]): string | null {
   return candidate
 }
 
+function parseHolderName (lines: string[]): string | null {
+  const index = lines.findIndex(line => line.startsWith('Ime, ime roditelja i prezime:'))
+  const inline = index === -1 ? '' : lines[index].slice('Ime, ime roditelja i prezime:'.length).trim()
+  if (inline !== '') {
+    return inline
+  }
+  const next = index === -1 ? undefined : lines[index + 1]
+  return next === undefined || next.startsWith('Adresa:') ? null : next
+}
+
 function parseAccount (text: string, lines: string[]): ParsedStatementAccount {
   const accountNumber = extractField(text, /Broj računa:\s*(\d+)/)
   const instrument = extractField(text, /Izvod po valuti:\s*([A-Z]{3})/)
@@ -80,7 +90,8 @@ function parseAccount (text: string, lines: string[]): ParsedStatementAccount {
     balance,
     available: parseSerbianAmount(availableRaw),
     balanceDate: parseDmyToIso(balanceDateRaw),
-    productName: parseProductName(lines)
+    productName: parseProductName(lines),
+    holderName: parseHolderName(lines)
   }
 }
 
