@@ -117,7 +117,7 @@ export function convertTransactions (rawEntries: unknown[], accounts: AccountOrC
     if (status === 'HTS_REJECTED') continue
     assert(status === 'HTS_ACCEPTED' || status === 'HTS_IN_PROGRESS', 'Unknown ZEN.COM transaction status', { id, status })
     const type = stringAt(raw, 'transaction.transactionType')
-    assert(['HTP_PURCHASE', 'HTP_FEE', 'HTP_TOP_UP', 'HTP_TRANSFER_OUT', 'HTP_TRANSFER_IN', 'HTP_EXCHANGE', 'HTP_MONEYSEND', 'HTP_WITHDRAWAL', 'HTP_CORRECTION'].includes(type), 'Unsupported ZEN.COM transaction type', { id, type })
+    assert(['HTP_PURCHASE', 'HTP_FEE', 'HTP_TOP_UP', 'HTP_TRANSFER_OUT', 'HTP_TRANSFER_IN', 'HTP_EXCHANGE', 'HTP_MONEYSEND', 'HTP_WITHDRAWAL', 'HTP_CORRECTION', 'HTP_SENDOUT', 'HTP_REFUND', 'HTP_CASHBACK'].includes(type), 'Unsupported ZEN.COM transaction type', { id, type })
     const originalCurrency = stringAt(raw, 'transaction.original.currency')
     const settlementCurrency = stringAt(raw, 'transaction.settlement.currency')
     const originalAmount = positiveAmount(raw, 'transaction.original.amount')
