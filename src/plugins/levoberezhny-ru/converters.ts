@@ -434,12 +434,21 @@ function depositTransferKey (item: unknown, accounts: Account[], history: unknow
   return keys.length === 1 ? keys[0] : undefined
 }
 
+const declinedOrderFormTypes = new Set(['TRANSFER_OTHER_OTHER_BANK_PHONE', 'FPS_TRANSFER_ORG'])
+
 export function convertTransactions (items: unknown[], account: Account, fromDate: Date, toDate?: Date, accounts: Account[] = [account], history: unknown[] = items): ExtendedTransaction[] {
   return items.filter(item => {
     console.assert(identifier(item, 'accountId') === account.id, 'History belongs to a different account')
-    // Observed bank-declined phone transfer (daily limit): no posted movement.
+    // Observed bank-declined transfers without a posted movement:
+    // - phone transfer (daily limit)
+    // - SBP organization transfer (e.g. account-type posting restriction)
     // Other failed/unknown states remain reportable, not successful omissions.
-    return !(getOptString(item, 'state.code') === 'failed' && getOptString(item, 'state.name') === 'Отклонён' && getOptString(item, 'orderFormType') === 'TRANSFER_OTHER_OTHER_BANK_PHONE' && getOptBoolean(item, 'hold') === false)
+    return !(
+      getOptString(item, 'state.code') === 'failed' &&
+      getOptString(item, 'state.name') === 'Отклонён' &&
+      declinedOrderFormTypes.has(getOptString(item, 'orderFormType') ?? '') &&
+      getOptBoolean(item, 'hold') === false
+    )
   }).map((item): ExtendedTransaction => {
     console.assert(text(item, 'currency.code') === account.instrument, 'Unsupported operation currency')
     const state = getOptString(item, 'state.code')
