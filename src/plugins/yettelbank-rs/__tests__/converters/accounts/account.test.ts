@@ -8,6 +8,7 @@ function statement (balanceDate: string, balance: number): ParsedStatement {
       accountNumber: '115000000000000000',
       instrument: 'RSD',
       balance,
+      available: balance,
       balanceDate,
       productName: 'Multivalutni račun - rezidenti'
     },
@@ -39,6 +40,7 @@ describe('convertAccounts', () => {
         accountNumber: '115000000000000000',
         instrument: 'EUR',
         balance: 25.5,
+        available: 25.5,
         balanceDate: '2026-10-31',
         productName: 'Multivalutni račun - rezidenti'
       },
@@ -48,6 +50,22 @@ describe('convertAccounts', () => {
     expect(convertAccounts([rsd, eur]).map(a => a.id)).toEqual([
       '115000000000000000-RSD',
       '115000000000000000-EUR'
+    ])
+  })
+
+  it('reports available funds separately when an overdraft limit makes them differ', () => {
+    const overdrawn: ParsedStatement = { ...statement('2026-09-30', -300), account: { ...statement('2026-09-30', -300).account, available: 19700 } }
+
+    expect(convertAccounts([overdrawn])).toEqual([
+      {
+        id: '115000000000000000-RSD',
+        type: AccountType.checking,
+        title: 'Multivalutni račun - rezidenti',
+        instrument: 'RSD',
+        balance: -300,
+        available: 19700,
+        syncIds: ['115000000000000000']
+      }
     ])
   })
 })

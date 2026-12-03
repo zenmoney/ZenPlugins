@@ -1,7 +1,7 @@
 import { TemporaryError } from '../../errors'
 import { parsePdf } from '../../common/pdfUtils'
 import { ParsedStatement } from './models'
-import { parseStatement } from './parser'
+import { isYettelStatement, parseStatement } from './parser'
 
 const SUPPORTED_MIME_TYPES = ['application/pdf']
 const MAX_FILE_SIZE = 5 * 1000 * 1000
@@ -16,7 +16,6 @@ export async function pickStatementDocuments (): Promise<Blob[]> {
 
 export function validateDocuments (blobs: Blob[]): void {
   for (const { size, type } of blobs) {
-    // Android pickers often report an empty MIME type — accept it and let the parser decide
     if (type !== '' && !SUPPORTED_MIME_TYPES.includes(type)) {
       throw new TemporaryError('Izvod mora biti u PDF formatu')
     }
@@ -37,7 +36,11 @@ export async function parseStatementsFromFiles (
     try {
       text = (await parsePdfFn(blob)).text
     } catch (e) {
+      console.error('parsePdf failed', e)
       throw new TemporaryError('Nije moguće pročitati PDF fajl')
+    }
+    if (!isYettelStatement(text)) {
+      throw new TemporaryError('Izabrani fajl nije izvod Yettel Bank')
     }
     statements.push(...parseStatement(text))
   }

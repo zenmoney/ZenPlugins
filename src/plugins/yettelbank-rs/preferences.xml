@@ -7,6 +7,7 @@
         title="Od kog datuma učitati transakcije"
         defaultValue="2025-01-01T00:00:00.000Z"
         dialogTitle="Od kog datuma učitati transakcije"
+        dialogMessage="Pri uvozu se učitava ceo period izabranog PDF izvoda."
         positiveButtonText="OK"
         negativeButtonText="Otkaži"
         summary="|startDate|{@s}"

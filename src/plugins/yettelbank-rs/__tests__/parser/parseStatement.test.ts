@@ -74,6 +74,7 @@ describe('parseStatement', () => {
           accountNumber: '115000000000000000',
           instrument: 'RSD',
           balance: 11072.98,
+          available: 11072.98,
           balanceDate: '2026-10-31',
           productName: 'Multivalutni račun - rezidenti'
         },
@@ -132,6 +133,87 @@ describe('parseStatement', () => {
   })
 
   it('rejects a non-Yettel document', () => {
-    expect(() => parseStatement('some other bank document')).toThrow('похоже, это не выписка Yettel Bank')
+    expect(() => parseStatement('some other bank document')).toThrow('not a Yettel Bank statement')
+  })
+
+  it('parses a multi-page statement with wrapped currencies, page footers and an overdraft', () => {
+    const text = `
+
+IZVOD
+Štampano: 02.12.2026
+Broj računa:  115000000000000000
+Izvod po valuti:  RSD
+Promet za period: 01.09.2026  -  30.09.2026
+Raspoloživa sredstva:  19.700,00
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+
+
+01.09.2026 01.09.2026 0,00 0,00 1.000,00
+Izvršeni nalozi
+1 GooglePay STARI GRAD, BAR Kurs: 122.0658
+Ref. [94000000000011]   Originalni iznos : 10,00   Originalna valuta :
+EUR
+09.09.2026 08.09.2026 1.220,66 0,00 -220,66
+
+
+  Multivalutni račun - rezidenti
+
+Datum izvoda: 30.09.2026
+Izvod broj:  5
+1 od 2
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+
+2 POLAR* SHOP, SAN FRANCISCO Kurs: 122.0598
+Ref. [94000000000012]   Originalni iznos : 25,00   Originalna valuta :
+USD
+10.09.2026 09.09.2026 3.051,50 0,00 -3.272,16
+3 PETAR PETROVIĆ, BEOGRAD
+
+Ref. [00400000000013]
+30.09.2026 30.09.2026 0,00 2.972,16 -300,00
+Novo stanje
+
+
+30.09.2026 30.09.2026 4.272,16 2.972,16 -300,00
+2 od 2
+Yettel Bank ad Beograd`
+
+    expect(parseStatement(text)).toEqual([
+      {
+        account: {
+          accountNumber: '115000000000000000',
+          instrument: 'RSD',
+          balance: -300,
+          available: 19700,
+          balanceDate: '2026-09-30',
+          productName: 'Multivalutni račun - rezidenti'
+        },
+        transactions: [
+          { id: '94000000000011', date: '2026-09-08', amount: -1220.66, originalAmount: -10, originalInstrument: 'EUR', description: 'GooglePay STARI GRAD, BAR' },
+          { id: '94000000000012', date: '2026-09-09', amount: -3051.5, originalAmount: -25, originalInstrument: 'USD', description: 'POLAR* SHOP, SAN FRANCISCO' },
+          { id: '00400000000013', date: '2026-09-30', amount: 2972.16, originalAmount: null, originalInstrument: null, description: 'PETAR PETROVIĆ, BEOGRAD' }
+        ]
+      }
+    ])
+  })
+
+  it('rejects a row whose number breaks the sequence instead of borrowing a page footer', () => {
+    const text = `IZVOD
+Broj računa:  115000000000000000
+Izvod po valuti:  RSD
+Raspoloživa sredstva:  100,00
+1 od 2
+Ref. [94000000000021]
+09.09.2026 08.09.2026 0,00 100,00 100,00
+Novo stanje
+30.09.2026 30.09.2026 0,00 100,00 100,00
+Datum izvoda: 30.09.2026
+Yettel Bank ad Beograd`
+
+    expect(() => parseStatement(text)).toThrow('cannot parse Yettel Bank statement row 1 (Ref. 94000000000021)')
   })
 })

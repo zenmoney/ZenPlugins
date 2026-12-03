@@ -10,28 +10,28 @@ export function convertAccounts (statements: ParsedStatement[]): Account[] {
   for (const statement of statements) {
     const id = accountId(statement.account.accountNumber, statement.account.instrument)
     const current = latestById.get(id)
-    // Balance describes the latest supplied statement snapshot
     if (current === undefined || statement.account.balanceDate > current.account.balanceDate) {
       latestById.set(id, statement)
     }
   }
 
   const accounts: Account[] = []
-  for (const [id, statement] of latestById) {
+  for (const [id, { account }] of latestById) {
     accounts.push({
       id,
       type: AccountType.checking,
-      title: statement.account.productName ?? 'Yettel račun',
-      instrument: statement.account.instrument,
-      balance: statement.account.balance,
-      syncIds: [statement.account.accountNumber]
+      title: account.productName ?? 'Yettel račun',
+      instrument: account.instrument,
+      balance: account.balance,
+      ...account.available !== account.balance ? { available: account.available } : {},
+      syncIds: [account.accountNumber]
     })
   }
   return accounts
 }
 
 function convertTransaction (raw: ParsedStatementTransaction, accountNumber: string, instrument: string): Transaction {
-  const invoice: Amount | null = raw.originalAmount !== null && raw.originalInstrument !== null
+  const invoice: Amount | null = raw.originalAmount !== null && raw.originalInstrument !== null && raw.originalInstrument !== instrument
     ? { sum: raw.originalAmount, instrument: raw.originalInstrument }
     : null
   return {
@@ -58,14 +58,15 @@ function convertTransaction (raw: ParsedStatementTransaction, accountNumber: str
 }
 
 export function convertTransactions (statements: ParsedStatement[]): Transaction[] {
-  const byId = new Map<string, Transaction>()
-  for (const statement of statements) {
-    for (const raw of statement.transactions) {
-      // Overlapping statements repeat the same bank reference: keep one
-      if (!byId.has(raw.id)) {
-        byId.set(raw.id, convertTransaction(raw, statement.account.accountNumber, statement.account.instrument))
+  const byKey = new Map<string, Transaction>()
+  for (const { account, transactions } of statements) {
+    const id = accountId(account.accountNumber, account.instrument)
+    for (const raw of transactions) {
+      const key = `${id}/${raw.id}`
+      if (!byKey.has(key)) {
+        byKey.set(key, convertTransaction(raw, account.accountNumber, account.instrument))
       }
     }
   }
-  return [...byId.values()]
+  return [...byKey.values()]
 }

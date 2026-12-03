@@ -11,5 +11,7 @@ Kako preuzeti izvod:
 2. Izaberite tekući račun.
 3. Otvorite listu izvoda i preuzmite mesečni izvod (PDF).
 
-Zatim ovde izaberite preuzeti fajl. Možete izabrati više izvoda odjednom — transakcije istog računa se spajaju, a ponovljene se automatski uklanjaju.</description>
+Zatim ovde izaberite preuzeti fajl. Možete izabrati više izvoda odjednom — transakcije istog računa se spajaju, a ponovljene se automatski uklanjaju.
+
+Period uvoza određuju izabrani izvodi: uvoze se sve transakcije iz njih, bez obzira na datum u podešavanjima.</description>
 </provider>

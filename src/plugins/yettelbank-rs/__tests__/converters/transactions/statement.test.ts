@@ -1,12 +1,13 @@
 import { convertTransactions } from '../../../converters'
 import { ParsedStatement, ParsedStatementTransaction } from '../../../models'
 
-function statement (transactions: ParsedStatementTransaction[]): ParsedStatement {
+function statement (transactions: ParsedStatementTransaction[], instrument = 'RSD'): ParsedStatement {
   return {
     account: {
       accountNumber: '115000000000000000',
-      instrument: 'RSD',
+      instrument,
       balance: 11072.98,
+      available: 11072.98,
       balanceDate: '2026-10-31',
       productName: 'Multivalutni račun - rezidenti'
     },
@@ -54,5 +55,23 @@ describe('convertTransactions', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0].movements[0].id).toBe('94000000000001')
+  })
+
+  it('keeps both legs when statements of different currencies share a bank reference', () => {
+    const rsdLeg: ParsedStatementTransaction = { id: '70000000000001', date: '2026-10-10', amount: -11720, originalAmount: null, originalInstrument: null, description: 'Konverzija' }
+    const eurLeg: ParsedStatementTransaction = { id: '70000000000001', date: '2026-10-10', amount: 100, originalAmount: null, originalInstrument: null, description: 'Konverzija' }
+
+    const result = convertTransactions([statement([rsdLeg]), statement([eurLeg], 'EUR')])
+
+    expect(result.map(t => t.movements[0].account)).toEqual([
+      { id: '115000000000000000-RSD' },
+      { id: '115000000000000000-EUR' }
+    ])
+  })
+
+  it('omits the invoice when the original currency equals the account currency', () => {
+    const tx: ParsedStatementTransaction = { id: '94000000000003', date: '2026-10-25', amount: -10, originalAmount: -10, originalInstrument: 'EUR', description: 'SHOP ONLINE, Amsterdam' }
+
+    expect(convertTransactions([statement([tx], 'EUR')])[0].movements[0].invoice).toBeNull()
   })
 })
