@@ -2,8 +2,8 @@ import '../../polyfills/webAssembly'
 import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { InvalidLoginOrPasswordError } from '../../errors'
 import { parse, splitCookiesString } from 'set-cookie-parser'
-import { AccountBalanceResponse, Auth, GetAccountTransactionsResponse, GetTransactionDetailsResponse, LoginResponse, Preferences } from './models'
-import { isArray, chunk } from 'lodash'
+import { AccountBalanceResponse, Auth, CardBalanceResponse, CardListResponse, CardTransactionResponse, GetAccountTransactionsResponse, GetTransactionDetailsResponse, LoginResponse, Preferences } from './models'
+import { isArray, chunk, uniqBy } from 'lodash'
 import * as argon2 from 'argon2-browser'
 import moment from 'moment'
 import { splitDateRange } from './converters'
@@ -240,4 +240,105 @@ export async function fetchTransactionsInProgress (accountNumber: string, auth: 
 
   assert(isArray(response.body), 'cant get transaction details', response)
   return response.body.reverse()
+}
+
+export async function fetchAllCards (auth: Auth): Promise<CardListResponse[]> {
+  const response = await fetchApi('DataService.svc/GetAllCard', {
+    method: 'POST',
+    headers: {
+      Cookie: auth.cookie
+    },
+    body: {},
+    sanitizeRequestLog: {
+      headers: { cookie: true }
+    },
+    sanitizeResponseLog: {
+      headers: { 'set-cookie': true },
+      body: {
+        CardID: true,
+        MaskedPan: true,
+        ProtectedCardID: true,
+        CustomName: true,
+        SocialIdentityNumber: true
+      }
+    }
+  }) as FetchResponse & { body: CardListResponse[] }
+
+  assert(isArray(response.body), 'cant get cards array', response)
+  return response.body
+}
+
+export async function fetchCardBalance (cardID: string, cardType: string, auth: Auth): Promise<CardBalanceResponse> {
+  const response = await fetchApi('DataService.svc/GetPrimaryCardBalance', {
+    method: 'POST',
+    headers: {
+      Cookie: auth.cookie
+    },
+    body: {
+      cardID,
+      productCodeCore: cardType,
+      gridName: null
+    },
+    sanitizeRequestLog: {
+      headers: { cookie: true },
+      body: { cardID: true }
+    },
+    sanitizeResponseLog: {
+      headers: { 'set-cookie': true },
+      body: {
+        CardID: true,
+        MaskedPan: true,
+        AccountNumber: true,
+        ClientName: true,
+        PrincipalID: true
+      }
+    }
+  }) as FetchResponse & { body: CardBalanceResponse[] }
+
+  assert(isArray(response.body) && response.body.length === 1, 'cant get card balance', response)
+  return response.body[0]
+}
+
+export async function fetchCardTransactions (cardID: string, cardType: string, auth: Auth, fromDate: Date, toDate: Date): Promise<CardTransactionResponse[]> {
+  const transactions: CardTransactionResponse[] = []
+  for (const [periodFrom, periodTo] of splitDateRange(fromDate, toDate)) {
+    const response = await fetchApi('DataService.svc/GetCardTurnover', {
+      method: 'POST',
+      headers: {
+        Cookie: auth.cookie
+      },
+      body: {
+        primaryCardID: cardID,
+        productCodeCore: cardType,
+        filterParam: {
+          AccountType: 'DIN',
+          FromDate: moment(periodFrom).format('DD.MM.YYYY'),
+          ToDate: moment(periodTo).format('DD.MM.YYYY'),
+          FromAmount: '',
+          ToAmount: ''
+        }
+      },
+      sanitizeRequestLog: {
+        headers: { cookie: true },
+        body: { primaryCardID: true }
+      },
+      sanitizeResponseLog: {
+        headers: { 'set-cookie': true },
+        body: {
+          CardID: true,
+          MaskedPan: true,
+          SupplementaryMaskedPan: true,
+          SupplementaryCardNumber: true,
+          BeneficiaryAccount: true
+        }
+      }
+    }) as FetchResponse & { body: CardTransactionResponse[][] }
+
+    assert(isArray(response.body), 'cant get card transactions array', response)
+    if (response.body.length > 0) {
+      assert(isArray(response.body[0]), 'cant get card transactions array', response)
+      transactions.push(...response.body[0])
+    }
+  }
+  return uniqBy(transactions, transaction => transaction.TransactionID)
 }
