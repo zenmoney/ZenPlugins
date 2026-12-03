@@ -5,7 +5,7 @@ import { parseXml } from '../../common/xmlUtils'
 import { BankMessageError, InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryUnavailableError, UserInteractionError } from '../../errors'
 
 const base64 = new Base64()
-const host = 'ibank.belapb.by:4443'
+const host = 'mbank.belapb.by'
 
 export function generateAuth () {
   return {
