@@ -29,6 +29,7 @@ test.each([false, true])('retrieves the current receipt after the verification p
       },
       items: [{
         name: 'Ароматизатор для автомобиля Новая машина, вонючка пахучка в машину, освежитель воздуха для автомобиля, автопарфюм',
+        unit: 'шт',
         quantity: '1',
         unitPrice: '1081',
         totalAmount: '1081'
