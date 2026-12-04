@@ -1,26 +1,48 @@
-import { AccountInfo, Auth, Preferences, Session, TransactionInfo } from './models'
-import { fetchAllAccounts, fetchAuthorization, fetchProductTransactions } from './fetchApi'
-import { InvalidLoginOrPasswordError } from '../../errors'
+import { TemporaryError } from '../../errors'
+import { parsePdf } from '../../common/pdfUtils'
+import { ParsedStatement } from './models'
+import { isYettelStatement, parseStatement } from './parser'
 
-export async function login (preferences: Preferences, auth?: Auth): Promise<Session> {
-  if (auth != null) {
-    console.log('Auth is not null, but procceeding with login')
+const SUPPORTED_MIME_TYPES = ['application/pdf']
+const MAX_FILE_SIZE = 5 * 1000 * 1000
+
+export async function pickStatementDocuments (): Promise<Blob[]> {
+  const blobs = await ZenMoney.pickDocuments(SUPPORTED_MIME_TYPES, true)
+  if (blobs.length === 0) {
+    throw new TemporaryError('Izaberite jedan ili više PDF izvoda Yettel Bank')
   }
-
-  if (preferences.login.length === 0 || preferences.password.length === 0) {
-    throw new InvalidLoginOrPasswordError('Username or password can not be empty')
-  }
-
-  return { auth: await fetchAuthorization(preferences) }
+  return blobs
 }
 
-export async function fetchAccounts (session: Session): Promise<AccountInfo[]> {
-  return await fetchAllAccounts(session)
+export function validateDocuments (blobs: Blob[]): void {
+  for (const { size, type } of blobs) {
+    if (type !== '' && !SUPPORTED_MIME_TYPES.includes(type)) {
+      throw new TemporaryError('Izvod mora biti u PDF formatu')
+    }
+    if (size >= MAX_FILE_SIZE) {
+      throw new TemporaryError('Maksimalna veličina fajla je 5 MB')
+    }
+  }
 }
 
-export async function fetchTransactions (session: Session, accountId: string, currency: string, fromDate: Date, toDate: Date): Promise<TransactionInfo[]> {
-  if (toDate === null) {
-    toDate = new Date()
+export async function parseStatementsFromFiles (
+  blobs: Blob[],
+  parsePdfFn: typeof parsePdf = parsePdf
+): Promise<ParsedStatement[]> {
+  validateDocuments(blobs)
+  const statements: ParsedStatement[] = []
+  for (const blob of blobs) {
+    let text: string
+    try {
+      text = (await parsePdfFn(blob)).text
+    } catch (e) {
+      console.error('parsePdf failed', e)
+      throw new TemporaryError('Nije moguće pročitati PDF fajl')
+    }
+    if (!isYettelStatement(text)) {
+      throw new TemporaryError('Izabrani fajl nije izvod Yettel Bank')
+    }
+    statements.push(...parseStatement(text))
   }
-  return await fetchProductTransactions(accountId, currency, session, fromDate, toDate)
+  return statements
 }

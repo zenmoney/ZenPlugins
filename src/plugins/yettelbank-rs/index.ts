@@ -1,30 +1,16 @@
-import { Account, ScrapeFunc, Transaction } from '../../types/zenmoney'
-import { fetchAccounts, fetchTransactions, login } from './api'
-import { convertAccounts, convertTransaction } from './converters'
-import { Auth, Preferences } from './models'
+import { ScrapeFunc } from '../../types/zenmoney'
+import { convertAccounts, convertTransactions } from './converters'
+import { parseStatementsFromFiles, pickStatementDocuments } from './api'
+import { Preferences } from './models'
 
-export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
-  toDate = toDate ?? new Date()
-  const session = await login(preferences, ZenMoney.getData('auth') as Auth | undefined)
-  ZenMoney.setData('auth', session.auth)
-  ZenMoney.saveData()
+export const scrape: ScrapeFunc<Preferences> = async () => {
+  ZenMoney.locale = 'sr'
 
-  const accounts: Account[] = []
-  const transactions: Transaction[] = []
-  await Promise.all(convertAccounts(await fetchAccounts(session)).map(async ({ account, products }) => {
-    accounts.push(account)
-    if (ZenMoney.isAccountSkipped(account.id)) {
-      return
-    }
-    await Promise.all(products.map(async product => {
-      const apiTransactions = await fetchTransactions(session, product.id, account.instrument, fromDate, toDate ?? new Date())
-      for (const apiTransaction of apiTransactions) {
-        transactions.push(convertTransaction(apiTransaction, account))
-      }
-    }))
-  }))
+  const blobs = await pickStatementDocuments()
+  const statements = await parseStatementsFromFiles(blobs)
+
   return {
-    accounts,
-    transactions
+    accounts: convertAccounts(statements),
+    transactions: convertTransactions(statements)
   }
 }
