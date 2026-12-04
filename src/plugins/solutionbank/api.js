@@ -166,6 +166,9 @@ export function createDateIntervals (fromDate, toDate) {
 
 function expandCardAccounts (cardAccounts) {
   return flatMap(cardAccounts, cardAccount => {
+    if (cardAccount.accountStatus === 'OPEN' && !cardAccount.cards?.length) {
+      return [cardAccount]
+    }
     return (cardAccount.cards || []).map(card => ({
       ...cardAccount,
       balance: getOverviewBalance(cardAccount, card),
@@ -321,7 +324,9 @@ export async function fetchAccounts (sessionToken) {
   message => new TemporaryError(message))).body.overviewResponse.cardAccount)
 
   for (const cardAccount of cardAccounts) {
-    cardAccount.balance = await fetchCardBalance(sessionToken, cardAccount)
+    if (cardAccount.cards?.length) {
+      cardAccount.balance = await fetchCardBalance(sessionToken, cardAccount)
+    }
   }
 
   return cardAccounts
@@ -418,7 +423,8 @@ export async function fetchOperations (sessionToken, accounts, fromDate, toDate)
           },
           rkcCode: account.rkcCode
         }
-      }, response => response.body).then(response => ({ response, account }))
+      }, response => response.status === 200 && Array.isArray(response.body?.operations) &&
+        (!response.body.errorInfo || response.body.errorInfo.error === '0')).then(response => ({ response, account }))
     })
   }))
 

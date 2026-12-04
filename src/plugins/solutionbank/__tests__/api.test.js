@@ -2,6 +2,7 @@ import fetchMock from 'fetch-mock'
 import { TemporaryError } from '../../../errors'
 import { installFetchMockDeveloperFriendlyFallback } from '../../../testUtils'
 import { makePluginDataApi } from '../../../ZPAPI.pluginData'
+import { convertAccount } from '../converters'
 import { fetchAccounts, fetchOperations, fetchTransactions, login } from '../api'
 
 installFetchMockDeveloperFriendlyFallback(fetchMock)
@@ -164,6 +165,70 @@ describe('login', () => {
 })
 
 describe('fetchAccounts', () => {
+  it('keeps an open card account that has no issued card in the overview', async () => {
+    // Report 248547. Complete account record with public-safe account and contract identifiers.
+    const rawAccount = {
+      internalAccountId: '00000001234567',
+      currency: '933',
+      agreementDate: 1602450000000,
+      openDate: 1602450000000,
+      accountNumber: 'BY96RSHN63479343793693333333',
+      cardAccountNumber: '4441333333300000001234567',
+      productCode: '301751',
+      productName: 'Virtual card A1 banking (SV)',
+      availableAmount: 0,
+      contractId: '12345001',
+      interestRate: 0.000001,
+      accountStatus: 'OPEN',
+      bankCode: '288',
+      rkcCode: '701',
+      rkcName: 'ЦБУ 07/01 г.Минск, ЗАО "Банк "Решение"',
+      percentsLeft: '0.0000010',
+      accountType: '1',
+      ibanNum: 'BY73RSHN63473300000001234567',
+      canSell: false,
+      canCloseSameCurrency: false,
+      canCloseOtherCurrency: false,
+      canClose: false,
+      canRefillSameCurrency: false,
+      canRefillOtherCurrency: false,
+      canRefill: false,
+      krokActions: true
+    }
+    fetchMock.postOnce(baseUrl + 'products/getUserAccountsOverview', {
+      body: { overviewResponse: { cardAccount: [rawAccount] } }
+    })
+
+    const accounts = (await fetchAccounts(sessionToken)).map(convertAccount)
+    expect(accounts).toEqual([{
+      id: rawAccount.internalAccountId,
+      type: 'card',
+      title: 'Virtual card A1 banking (SV)',
+      instrument: 'BYN',
+      instrumentCode: '933',
+      balance: 0,
+      syncID: [rawAccount.ibanNum, rawAccount.accountNumber, rawAccount.cardAccountNumber],
+      productType: rawAccount.productName,
+      internalAccountId: rawAccount.internalAccountId,
+      cardAccountNumber: rawAccount.cardAccountNumber,
+      bankCode: '288',
+      accountType: '1',
+      rkcCode: '701'
+    }])
+
+    // The failed run never requested a statement. Exercise routing with a local transport failure.
+    const from = new Date('2026-12-01T00:00:00Z')
+    const to = new Date('2026-12-03T00:00:00Z')
+    const statementUrl = baseUrl + 'products/getCardAccountFullStatement'
+    const transportError = new Error('statement transport unavailable')
+    fetchMock.postOnce(statementUrl, { throws: transportError })
+    await expect(fetchTransactions(sessionToken, accounts, from)).resolves.toEqual([])
+    await expect(fetchOperations(sessionToken, accounts, from, to)).rejects.toThrow('statement transport unavailable')
+    const statementRequest = JSON.parse(fetchMock.lastOptions(statementUrl).body)
+    expect(statementRequest.internalAccountId).toBe(rawAccount.internalAccountId)
+    expect(statementRequest).not.toHaveProperty('cardHash')
+  })
+
   it('loads card accounts through account overview and card balance endpoint', async () => {
     let balanceRequests = 0
     fetchMock.once({
