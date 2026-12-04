@@ -2,10 +2,26 @@ import crypto from 'crypto-js'
 import qs from 'querystring'
 import { fetch, fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { sanitize } from '../../common/sanitize'
+import { ui } from '../../common/ui'
 import { generateUUID } from '../../common/utils'
 import get, { getOptString, getOptNumber } from '../../types/get'
-import { UserInteractionError } from '../../errors'
+import { BankMessageError, InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryError, UserInteractionError } from '../../errors'
 import { solveCaptcha } from './captcha'
+
+const PUSH_CHECK_INTERVAL_MS = 5000
+const PUSH_ALERT = 'Tamam düğmesine dokunduktan sonra MobilDeniz uygulamasına bir giriş bildirimi gönderilecek. Girişi tamamlamak için bildirimi onaylayın.'
+const SMS_PROMPT = 'Cep telefonunuza SMS ile gönderilen doğrulama kodunu girin'
+const smsPromptWithPhone = (maskedPhoneNumber: string): string => `Cep telefonunuza (${maskedPhoneNumber}) SMS ile gönderilen doğrulama kodunu girin`
+const SMS_FORMAT_PROMPT = 'Doğrulama kodu 6 haneli olmalıdır. Cep telefonunuza gelen SMS şifresini girin'
+const PUSH_PENDING = 'MOBILE_NOTIFICATION_ERROR'
+const PUSH_REJECTED = new Set(['MOBILE_NOTIFICATION_CANCEL', 'MOBILE_SIGNATURE_CANCEL'])
+const PUSH_REJECTED_MESSAGE = 'MobilDeniz uygulamasında giriş bildirimi reddedildi veya iptal edildi. Senkronizasyonu yeniden başlatın ve gelen bildirimi onaylayın.'
+
+type SecondFactor = 'mobileNotification' | 'sms'
+
+function parseSecondFactor (value: string): SecondFactor | undefined {
+  return value === 'mobileNotification' || value === 'sms' ? value : undefined
+}
 
 export type Session = {
   clientId: string
@@ -29,6 +45,8 @@ export interface Preferences {
 export interface AccountInfo {
   id: string
   iban: string
+  // The `number` of the account; it is the `account` of the cards linked to the account.
+  number: string
   name: string
   currency: string
   balance: number
@@ -50,6 +68,8 @@ export interface CardInfo {
   name: string
   maskedCardNumber: string
   currency: string
+  // The `number` of the account the card uses.
+  account: string
 }
 
 export interface CardTransaction {
@@ -75,6 +95,30 @@ function sanitizeLog (value: unknown): unknown {
 
 class SessionExpiredError extends Error {}
 
+class PushExpiredError extends Error {}
+
+type PushVerification = { state: string } & ({ pushVerified: false } | { pushVerified: true, token: string })
+
+function findRejectedCredentials (res: FetchResponse): InvalidLoginOrPasswordError | undefined {
+  return res.status === 400 && get(res.body, 'ErrorType') === 1 && get(res.body, 'ErrorCode') === 1912201260 && get(res.body, 'ResponseType') === 11
+    ? new InvalidLoginOrPasswordError()
+    : undefined
+}
+
+function findPushExpiry (res: FetchResponse): PushExpiredError | undefined {
+  const message = getOptString(res.body, 'Message')
+  if (res.status === 400 && get(res.body, 'ErrorType') === 1 && get(res.body, 'ErrorCode') === 0 && get(res.body, 'ResponseType') === 0 && message != null) {
+    return new PushExpiredError(message)
+  }
+  return undefined
+}
+
+function findInvalidSmsOtp (res: FetchResponse): InvalidOtpCodeError | undefined {
+  return get(res.body, 'ErrorCode') === 1716
+    ? new InvalidOtpCodeError('Girdiğiniz SMS doğrulama kodu hatalı. Senkronizasyonu yeniden başlatarak yeni kod isteyin.')
+    : undefined
+}
+
 export class DenizBankApi {
   private readonly baseUrl: string
   private readonly encryptionStaticKey: crypto.lib.WordArray
@@ -97,11 +141,26 @@ export class DenizBankApi {
     }
   }
 
+  private encrypt (value: string, key: crypto.lib.WordArray): string {
+    return crypto.AES.encrypt(value, key, this.getCipherOption(key)).toString()
+  }
+
+  private decrypt (value: string, key: crypto.lib.WordArray): string | undefined {
+    let decrypted: string
+    try {
+      decrypted = crypto.AES.decrypt(value, key, this.getCipherOption(key)).toString(crypto.enc.Utf8)
+    } catch {
+      return undefined
+    }
+    return decrypted.length > 0 ? decrypted : undefined
+  }
+
   private async fetchApi (
     url: string,
     session?: Session,
     options?: FetchOptions,
-    predicate?: (x: FetchResponse) => boolean
+    predicate?: (x: FetchResponse) => boolean,
+    knownError?: (x: FetchResponse) => Error | undefined
   ): Promise<FetchResponse> {
     const sessionHeaders = (session != null)
       ? {
@@ -133,6 +192,8 @@ export class DenizBankApi {
     if (response.status === 401 && get(response.body, 'ErrorType') === 1 && get(response.body, 'ResponseType') === 5) {
       throw new SessionExpiredError('Session expired')
     }
+    const known = knownError?.(response)
+    if (known != null) throw known
     this.validateResponse(response, res => res.ok && get(res.body, 'error') == null && get(res.body, 'ErrorCode') == null)
     const token = response.headers.get('x-token')
     if (session != null && 'token' in session && token != null && token !== '' && token !== session.token) {
@@ -185,53 +246,33 @@ export class DenizBankApi {
       this.getCipherOption(this.encryptionStaticKey)
     )
 
-    const loginEncrypted = crypto.AES.encrypt(
-      login,
-      cryptoKey,
-      this.getCipherOption(cryptoKey)
-    ).toString()
+    const { sessionTimeout, authenticatorType } = await this.sendCredentials(
+      session,
+      this.encrypt(login, cryptoKey),
+      this.encrypt(password, cryptoKey),
+      this.encrypt(captchaId, cryptoKey),
+      captchaData,
+      applicationVersion
+    )
 
-    const passwordEncrypted = crypto.AES.encrypt(
-      password,
-      cryptoKey,
-      this.getCipherOption(cryptoKey)
-    ).toString()
+    const secondFactor = this.parseAuthenticatorType(authenticatorType, cryptoKey)
+    console.info('Second-factor authentication type', { secondFactor })
 
-    const captchaIdEncrypted = crypto.AES.encrypt(
-      captchaId,
-      cryptoKey,
-      this.getCipherOption(cryptoKey)
-    ).toString()
+    session.token = secondFactor === 'sms'
+      ? await this.confirmWithSms(session, cryptoKey)
+      : await this.confirmWithPush(session, cryptoKey)
 
-    const { sessionTimeout } = await this.sendCredentials(session, loginEncrypted, passwordEncrypted, captchaIdEncrypted, captchaData, applicationVersion)
-
-    const { pushSentId } = await this.sendPush(session)
-
-    let userHasVerifiedPush = false
-    let pushTimeout = 90
-
-    while (!userHasVerifiedPush && pushTimeout > 0) {
-      const timeStart = new Date()
-      await new Promise((resolve) => setTimeout(resolve, 1000))
-
-      const pushIdEncrypted = crypto.AES.encrypt(
-        pushSentId,
-        cryptoKey,
-        this.getCipherOption(cryptoKey)
-      ).toString()
-
-      const res = await this.verifyPush(session, pushIdEncrypted)
-
-      if (res.pushVerified) {
-        userHasVerifiedPush = true
-        session.token = res.token
-      }
-
-      pushTimeout -= (new Date().valueOf() - timeStart.valueOf()) / 1000
-    }
-
-    console.assert(userHasVerifiedPush, 'Push confirmation timed out')
     return { ...session, createdDate: new Date(), timeoutSeconds: sessionTimeout }
+  }
+
+  private parseAuthenticatorType (authenticatorType: string, cryptoKey: crypto.lib.WordArray): SecondFactor {
+    const decrypted = this.decrypt(authenticatorType, cryptoKey)
+    const secondFactor = decrypted == null ? undefined : parseSecondFactor(decrypted)
+    if (secondFactor != null) return secondFactor
+    console.assert(false, 'Unsupported second-factor authentication type', {
+      authenticatorType: decrypted != null && /^[A-Za-z0-9_-]{1,32}$/.test(decrypted) ? decrypted : '<unreadable>'
+    })
+    throw new Error('Unsupported second-factor authentication type')
   }
 
   private async getApplicationVersion (): Promise<string> {
@@ -288,7 +329,7 @@ export class DenizBankApi {
     return response.body
   }
 
-  private async sendCredentials (session: Session, loginEncrypted: string, passwordEncrypted: string, captchaIdEncrypted: string, captchaData: string, applicationVersion: string): Promise<{ currentTime: Date, sessionTimeout: number }> {
+  private async sendCredentials (session: Session, loginEncrypted: string, passwordEncrypted: string, captchaIdEncrypted: string, captchaData: string, applicationVersion: string): Promise<{ currentTime: Date, sessionTimeout: number, authenticatorType: string }> {
     const response = await this.fetchApi('auth/token', session, {
       method: 'PATCH',
       body: {
@@ -302,15 +343,48 @@ export class DenizBankApi {
     }, res =>
       Number.isFinite(new Date(getOptString(res.body, 'currentTime') ?? '').valueOf()) &&
       Number.isFinite(getOptNumber(res.body, 'sessionTimeout')) &&
-      (getOptNumber(res.body, 'sessionTimeout') ?? 0) > 0) as FetchResponse & { body: { currentTime: string, sessionTimeout: number } }
+      (getOptNumber(res.body, 'sessionTimeout') ?? 0) > 0 &&
+      (getOptString(res.body, 'authenticatorType') ?? '') !== '', findRejectedCredentials) as FetchResponse & { body: { currentTime: string, sessionTimeout: number, authenticatorType: string } }
 
     return {
       currentTime: new Date(response.body.currentTime),
-      sessionTimeout: response.body.sessionTimeout
+      sessionTimeout: response.body.sessionTimeout,
+      authenticatorType: response.body.authenticatorType
     }
   }
 
-  private async sendPush (session: Session): Promise<{ pushSentId: string, maskedPhoneNumber: string }> {
+  private async confirmWithPush (session: Session, cryptoKey: crypto.lib.WordArray): Promise<string> {
+    await ui.alert(PUSH_ALERT)
+    const { pushSentId, expiresIn } = await this.sendPush(session)
+    console.info('Waiting for sign-in approval in MobilDeniz', { expiresIn })
+
+    const pushIdEncrypted = this.encrypt(pushSentId, cryptoKey)
+    const deadline = Date.now() + expiresIn * 1000
+    let previousState: string | undefined
+
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, PUSH_CHECK_INTERVAL_MS))
+      const startedAt = Date.now()
+      const log = previousState == null || startedAt >= deadline
+      let verification: PushVerification
+      try {
+        verification = await this.verifyPush(session, pushIdEncrypted, previousState, log, deadline)
+      } catch (error) {
+        if (error instanceof PushExpiredError) throw new BankMessageError(error.message)
+        if (!log) console.debug('verifyPush', 'request failed', { ms: Date.now() - startedAt })
+        throw error
+      }
+      previousState = verification.state
+      if (verification.pushVerified) {
+        return verification.token
+      }
+      if (Date.now() >= deadline) {
+        throw new TemporaryError(`MobilDeniz giriş bildirimi süre içinde onaylanmadı. Senkronizasyonu yeniden başlatın ve gelen bildirimi ${expiresIn} saniye içinde onaylayın.`)
+      }
+    }
+  }
+
+  private async sendPush (session: Session): Promise<{ pushSentId: string, maskedPhoneNumber: string, expiresIn: number }> {
     const response = await this.fetchApi('auth/otp?isMobileNotification=true', session, {
       method: 'POST',
       body: '',
@@ -321,31 +395,98 @@ export class DenizBankApi {
       return typeof res.body === 'object' &&
       res.body != null &&
       getOptString(res.body, 'pushSentId') != null &&
-      getOptString(res.body, 'maskedPhoneNumber') != null
-    }) as { body: { pushSentId: string, maskedPhoneNumber: string } }
+      getOptString(res.body, 'maskedPhoneNumber') != null &&
+      Number.isFinite(getOptNumber(res.body, 'expiresIn')) &&
+      (getOptNumber(res.body, 'expiresIn') ?? 0) > 0
+    }) as { body: { pushSentId: string, maskedPhoneNumber: string, expiresIn: number } }
 
-    console.debug('sendPush', sanitize(response.body, true))
+    console.debug('sendPush', sanitizeLog(response.body))
 
     return response.body
   }
 
-  private async verifyPush (session: Session, pushIdEncrypted: string): Promise<{ pushVerified: false } | { pushVerified: true, token: string }> {
+  private async verifyPush (session: Session, pushIdEncrypted: string, previousState: string | undefined, log: boolean, deadline: number): Promise<PushVerification> {
     const response = await this.fetchApi('auth/token?validationType=mobileNotification', session, {
       method: 'PATCH',
       body: {
         code: pushIdEncrypted
-      }
-    }, res => typeof get(res.body, 'isSuccess') === 'boolean') as FetchResponse & { body: { isSuccess: boolean } }
+      },
+      log
+    }, res => typeof get(res.body, 'isSuccess') === 'boolean', res => {
+      const error = findPushExpiry(res)
+      if (error != null) console.debug('verifyPush', sanitizeLog({ body: res.body, headers: res.headers }))
+      return error
+    }) as FetchResponse & { body: { isSuccess: boolean } }
 
-    console.debug('verifyPush', sanitize({ body: response.body, headers: response.headers }, true))
-
-    if (!response.body.isSuccess) {
-      return { pushVerified: false }
+    const errorMessage = getOptString(response.body, 'errorMessage')
+    const state = JSON.stringify([response.body.isSuccess, errorMessage])
+    if (log || Date.now() >= deadline || state !== previousState) {
+      console.debug('verifyPush', sanitizeLog({ body: response.body, headers: response.headers }))
     }
 
+    if (response.body.isSuccess) {
+      const token = response.headers.get('x-token')
+      console.assert(token != null && token !== '', 'Missing token after push confirmation')
+      return { state, pushVerified: true, token: token as string }
+    }
+
+    if (errorMessage != null && PUSH_REJECTED.has(errorMessage)) {
+      throw new TemporaryError(PUSH_REJECTED_MESSAGE)
+    }
+    console.assert(errorMessage === PUSH_PENDING, 'Unexpected push verification state', { errorMessage: sanitizeLog(errorMessage) })
+    return { state, pushVerified: false }
+  }
+
+  private async confirmWithSms (session: Session, cryptoKey: crypto.lib.WordArray): Promise<string> {
+    const { maskedPhoneNumber, expiresIn } = await this.sendSmsOtp(session)
+    console.info('Waiting for SMS code entry', { expiresIn })
+
+    const deadline = expiresIn != null && Number.isFinite(expiresIn) && expiresIn > 0 ? Date.now() + expiresIn * 1000 : undefined
+    for (let attempt = 0; ; attempt++) {
+      const input = await ui.readLine(attempt === 0
+        ? (maskedPhoneNumber == null ? SMS_PROMPT : smsPromptWithPhone(maskedPhoneNumber))
+        : SMS_FORMAT_PROMPT, { inputType: 'number' })
+      const otpCode = input?.trim() ?? ''
+      if (otpCode === '') {
+        throw new InvalidOtpCodeError('SMS doğrulama kodu boş bırakılamaz.')
+      }
+      if (deadline != null && Date.now() >= deadline) {
+        throw new InvalidOtpCodeError('SMS doğrulama kodunun süresi doldu. Senkronizasyonu yeniden başlatarak yeni kod isteyin.')
+      }
+      if (attempt >= 2 || /^\d{6}$/.test(otpCode)) {
+        return await this.verifySmsOtp(session, this.encrypt(otpCode, cryptoKey))
+      }
+    }
+  }
+
+  private async sendSmsOtp (session: Session): Promise<{ maskedPhoneNumber: string | undefined, expiresIn: number | undefined }> {
+    const response = await this.fetchApi('auth/otp', session, {
+      method: 'POST',
+      body: '',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8'
+      }
+    }, (res) => typeof res.body === 'object' && res.body != null) as FetchResponse & { body: { maskedPhoneNumber?: string, expiresIn?: number } }
+
+    console.debug('sendSmsOtp', sanitizeLog(response.body))
+
+    return {
+      maskedPhoneNumber: getOptString(response.body, 'maskedPhoneNumber'),
+      expiresIn: getOptNumber(response.body, 'expiresIn')
+    }
+  }
+
+  private async verifySmsOtp (session: Session, otpEncrypted: string): Promise<string> {
+    const response = await this.fetchApi('auth/token?validationType=sms', session, {
+      method: 'PATCH',
+      body: {
+        code: otpEncrypted
+      }
+    }, res => res.body == null || (typeof res.body === 'object' && get(res.body, 'isSuccess') !== false), findInvalidSmsOtp)
+
     const token = response.headers.get('x-token')
-    console.assert(token != null && token !== '', 'Missing token after push confirmation')
-    return { pushVerified: true, token: token as string }
+    console.assert(token != null && token !== '', 'Missing token after SMS confirmation')
+    return token as string
   }
 
   private async extendSession (session: Session): Promise<void> {
@@ -371,7 +512,8 @@ export class DenizBankApi {
                   guid: cardInfo.guid,
                   name: cardInfo.name,
                   maskedCardNumber: cardInfo.maskedCardNumber,
-                  currency: cardInfo.currency
+                  currency: cardInfo.currency,
+                  account: cardInfo.account
                 })
               }
             }
@@ -431,6 +573,7 @@ export class DenizBankApi {
     return response.body.accounts.map(a => ({
       id: a.id as string,
       iban: a.iban as string,
+      number: a.number as string,
       currency: a.currencyCode as string,
       name: a.name as string,
       balance: a.balance as number,

@@ -1,6 +1,6 @@
-import { Account, ScrapeFunc, Transaction } from '../../types/zenmoney'
+import { Account, ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
 import { Session, Preferences, createDenizBankApi, CardTransaction } from './api'
-import { convertAccounts, convertTransaction } from './converters'
+import { convertAccounts, convertTransactions, groupTransfers } from './converters'
 
 function parseSessionData (data: unknown): Session | undefined {
   if (typeof data !== 'object' || data === null) return undefined
@@ -36,8 +36,8 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     }
   }
 
-  const accounts: Account[] = convertAccounts(await denizBankApi.fetchAccounts(session))
-  const transactions: Transaction[] = []
+  const accounts: Account[] = convertAccounts(await denizBankApi.fetchAccounts(session), cards)
+  const transactions: ExtendedTransaction[] = []
 
   await Promise.all(accounts.map(async (account) => {
     if (ZenMoney.isAccountSkipped(account.id)) {
@@ -45,22 +45,25 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     }
 
     const apiTransactions = await denizBankApi.fetchTransactions(session as Session, account.id, fromDate, toDate)
-    for (const apiTransaction of apiTransactions) {
+    transactions.push(...convertTransactions(apiTransactions, account, apiTransaction => {
+      // The records of the card that the description names: the one matched by date supplies the merchant name and
+      // the invoice, and the names of all of them are read for an activity without a matched record.
       const cardLastFourDigits = apiTransaction.description?.match(/\*\*\*\*(\d{4})/)?.[1]
-      const cardTransaction = cardLastFourDigits != null
-        ? cardTransactions.find(
-          t => t.cardLastFourDigits === cardLastFourDigits &&
-            Math.abs(t.date.valueOf() - apiTransaction.date.valueOf()) < 3000
-        )
-        : undefined
-
-      const transaction = convertTransaction(apiTransaction, account, cardTransaction)
-      transactions.push(transaction)
-    }
+      const cardRecords = cardLastFourDigits == null
+        ? []
+        : cardTransactions.filter(t => t.cardLastFourDigits === cardLastFourDigits)
+      return {
+        matched: cardRecords.find(
+          t => Math.abs(t.date.valueOf() - apiTransaction.date.valueOf()) < 3000
+        ),
+        names: cardRecords.map(t => t.description)
+      }
+    }))
   }))
 
   return {
     accounts,
-    transactions
+    // The two records of a transfer on two accounts of the result become one transfer between these accounts.
+    transactions: groupTransfers(transactions)
   }
 }
