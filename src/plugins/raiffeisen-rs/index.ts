@@ -1,7 +1,8 @@
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
-import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalance, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
-import { convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard } from './converters'
+import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
+import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard } from './converters'
 import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
+import { uniqBy } from 'lodash'
 import { adjustTransactions } from '../../common/transactionGroupHandler'
 
 export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
@@ -33,9 +34,16 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
 
   transactions.push(...convertTransactions(apiTransactions))
 
+  const cards = uniqBy(await fetchAllCards(auth), card => card.CardID)
   const creditCards: CreditCard[] = []
-  for (const card of (await fetchAllCards(auth)).filter(isCreditCard)) {
-    creditCards.push(convertCreditCard(card, await fetchCardBalance(card.CardID, card.CardType, auth)))
+  for (const card of cards) {
+    const balances = await fetchCardBalances(card.CardID, card.CardType, auth)
+    if (isCreditCard(card)) {
+      assert(balances.length === 1, 'unexpected credit card balances count', balances.length)
+      creditCards.push(convertCreditCard(card, balances[0]))
+    } else {
+      addDebitCardSyncIds(accounts, balances)
+    }
   }
   const now = new Date()
   for (const creditCard of creditCards) {
