@@ -250,6 +250,15 @@ export function convertCreditCard (card: CardListResponse, balance: CardBalanceR
   }
 }
 
+export function addDebitCardSyncIds (accounts: RaiffAccount[], balances: CardBalanceResponse[]): void {
+  for (const balance of balances) {
+    const account = accounts.find(account => account.id === balance.AccountNumber + balance.CurrencyCode)
+    if (account != null && balance.MaskedPan != null && balance.MaskedPan !== '' && !account.syncIds.includes(balance.MaskedPan)) {
+      account.syncIds.push(balance.MaskedPan)
+    }
+  }
+}
+
 export function isCreditCard (card: CardListResponse): boolean {
   return card.CardCategoryCode === 'CREDIT'
 }
