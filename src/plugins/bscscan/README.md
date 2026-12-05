@@ -10,6 +10,8 @@ read-only API. It does not request a seed phrase or a private wallet key.
 3. Copy the API key (not the complete RPC URL) into the plugin preferences.
 4. Add one or more public BSC addresses separated by commas.
 
-The plugin imports BNB and allowlisted Binance-Peg stablecoins. Empty token
-accounts and unsolicited incoming stablecoin transfers below 1 USD are hidden.
-Intentional outgoing transfers are never filtered by amount.
+The plugin imports allowlisted Binance-Peg stablecoins. Native BNB is not
+imported: Zenmoney has no BNB instrument, and a BNB account fails the whole
+synchronization. Empty token accounts and unsolicited incoming stablecoin
+transfers below 1 USD are hidden. Intentional outgoing transfers are never
+filtered by amount.
