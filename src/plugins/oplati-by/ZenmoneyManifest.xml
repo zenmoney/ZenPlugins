@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<provider>
+    <id>oplati-by</id>
+    <company>0</company>
+    <codeRequired>true</codeRequired>
+    <api>public</api>
+    <description>Импорт PDF-выписок по операциям электронного кошелька «Оплати» в BYN. Сохраните выписку из приложения «Оплати» и выберите файл. Можно выбрать несколько выписок. Период импорта определяется выбранными файлами.</description>
+</provider>
