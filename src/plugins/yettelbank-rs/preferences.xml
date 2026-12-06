@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen>
+    <ListPreference
+        key="source"
+        title="Data source"
+        dialogTitle="Data source"
+        entries="Online banking|PDF statements"
+        entryValues="online|pdf"
+        defaultValue="online"
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="||{@s}"
+    />
     <EditTextPreference
         key="login"
-        obligatory="true"
         title="Login"
         dialogTitle="Login"
         positiveButtonText="OK"
@@ -11,7 +21,6 @@
     />
     <EditTextPreference
         key="password"
-        obligatory="true"
         inputType="textPassword"
         title="Password"
         dialogTitle="Password"
@@ -27,6 +36,7 @@
         title="From what date to load transactions"
         defaultValue="2025-01-01T00:00:00.000Z"
         dialogTitle="From what date to load transactions"
+        dialogMessage="Not used for PDF statements: all operations from the selected files are imported."
         positiveButtonText="OK"
         negativeButtonText="Cancel"
         summary="|startDate|{@s}"

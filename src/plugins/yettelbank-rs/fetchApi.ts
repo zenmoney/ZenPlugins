@@ -1,7 +1,7 @@
 import { fetch, FetchOptions, FetchResponse } from '../../common/network'
 import { InvalidLoginOrPasswordError, TemporaryError } from '../../errors'
 import { getCookies, checkResponseAndSetCookies, checkResponseSuccess } from './helpers'
-import { AccountInfo, Preferences, Session, TransactionInfo } from './models'
+import { AccountInfo, Session, TransactionInfo } from './models'
 import { mockedAccountsResponse, mockedTransactionsResponse } from './mocked_responses'
 import cheerio from 'cheerio'
 import moment from 'moment'
@@ -248,7 +248,7 @@ async function fetchTransactions (accountId: string, currency: string, status: s
 // #              main functionality              #
 // ################################################
 
-export async function fetchAuthorization ({ login, password }: Preferences): Promise<{ cookieHeader: string }> {
+export async function fetchAuthorization ({ login, password }: { login: string, password: string }): Promise<{ cookieHeader: string }> {
   const workflowId = await initAuthorizationWorkflow('Identity')
 
   await fetchAuth('Identity', workflowId, login)

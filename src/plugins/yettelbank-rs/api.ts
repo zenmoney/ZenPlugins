@@ -7,11 +7,12 @@ export async function login (preferences: Preferences, auth?: Auth): Promise<Ses
     console.log('Auth is not null, but procceeding with login')
   }
 
-  if (preferences.login.length === 0 || preferences.password.length === 0) {
+  const { login: username, password } = preferences
+  if (username === undefined || username.length === 0 || password === undefined || password.length === 0) {
     throw new InvalidLoginOrPasswordError('Username or password can not be empty')
   }
 
-  return { auth: await fetchAuthorization(preferences) }
+  return { auth: await fetchAuthorization({ login: username, password }) }
 }
 
 export async function fetchAccounts (session: Session): Promise<AccountInfo[]> {
