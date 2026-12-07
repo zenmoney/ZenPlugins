@@ -1,7 +1,11 @@
 import fetchMock from 'fetch-mock'
-import { scrape } from '..'
 import { makePluginDataApi } from '../../../ZPAPI.pluginData'
 
+jest.mock('../loyalty', () => ({
+  loadLoyalty: jest.fn().mockResolvedValue({ transactions: [] })
+}))
+
+const { scrape } = jest.requireActual('..')
 const BASE_URL = 'https://bnb-mobile.bnb.by/'
 
 describe('scrape', () => {
