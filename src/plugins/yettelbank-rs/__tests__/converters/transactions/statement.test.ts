@@ -5,12 +5,14 @@ function statement (transactions: ParsedStatementTransaction[], instrument = 'RS
   return {
     account: {
       accountNumber: '115000000000000000',
+      kind: 'current',
       instrument,
       balance: 11072.98,
       available: 11072.98,
       balanceDate: '2026-10-31',
       productName: 'Multivalutni račun - rezidenti',
-      holderName: 'Petar Jovan Petrović'
+      holderName: 'Petar Jovan Petrović',
+      termDeposit: null
     },
     transactions
   }

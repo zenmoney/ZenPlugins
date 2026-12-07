@@ -72,12 +72,14 @@ describe('parseStatement', () => {
       {
         account: {
           accountNumber: '115000000000000000',
+          kind: 'current',
           instrument: 'RSD',
           balance: 11072.98,
           available: 11072.98,
           balanceDate: '2026-10-31',
           productName: 'Multivalutni račun - rezidenti',
-          holderName: 'Petar Petrović'
+          holderName: 'Petar Petrović',
+          termDeposit: null
         },
         transactions: [
           {
@@ -187,12 +189,14 @@ Yettel Bank ad Beograd`
       {
         account: {
           accountNumber: '115000000000000000',
+          kind: 'current',
           instrument: 'RSD',
           balance: -300,
           available: 19700,
           balanceDate: '2026-09-30',
           productName: 'Multivalutni račun - rezidenti',
-          holderName: null
+          holderName: null,
+          termDeposit: null
         },
         transactions: [
           { id: '94000000000011', date: '2026-09-08', amount: -1220.66, originalAmount: -10, originalInstrument: 'EUR', description: 'GooglePay STARI GRAD, BAR' },

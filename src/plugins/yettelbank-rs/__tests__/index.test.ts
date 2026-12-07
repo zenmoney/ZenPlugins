@@ -25,9 +25,10 @@ const args = {
   isInBackground: false
 }
 
-function mockPick (impl: () => Promise<Blob[]>): jest.Mock {
+function mockPick (impl: () => Promise<Blob[]>, skippedAccountIds: string[] = []): jest.Mock {
   const pick = jest.fn(impl)
-  global.ZenMoney = { ...global.ZenMoney, pickDocuments: pick } as unknown as typeof ZenMoney
+  const isAccountSkipped = (id: string): boolean => skippedAccountIds.includes(id)
+  global.ZenMoney = { ...global.ZenMoney, pickDocuments: pick, isAccountSkipped } as unknown as typeof ZenMoney
   return pick
 }
 
@@ -41,6 +42,14 @@ describe('scrape', () => {
       accounts: [expect.objectContaining({ id: '115000000000000000-RSD', balance: 100 })],
       transactions: [expect.objectContaining({ date: new Date('2020-01-05T00:00:00') })]
     }))
+  })
+
+  it('drops operations of an account the user skipped', async () => {
+    mockPick(async () => [new Blob(['%PDF'], { type: 'application/pdf' })], ['115000000000000000-RSD'])
+
+    const result = await scrape(args)
+
+    expect(result).toEqual(expect.objectContaining({ transactions: [] }))
   })
 
   it('treats an empty selection as an error, not an empty import', async () => {

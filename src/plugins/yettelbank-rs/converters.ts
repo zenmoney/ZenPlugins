@@ -1,4 +1,5 @@
-import { Account, AccountType, Amount, Transaction } from '../../types/zenmoney'
+import { Account, AccountType, Amount, ExtendedTransaction, Movement, Transaction } from '../../types/zenmoney'
+import { adjustTransactions } from '../../common/transactionGroupHandler'
 import { ParsedStatement, ParsedStatementAccount, ParsedStatementTransaction } from './models'
 
 function accountId (accountNumber: string, instrument: string): string {
@@ -15,20 +16,53 @@ export function convertAccounts (statements: ParsedStatement[]): Account[] {
     }
   }
 
-  const accounts: Account[] = []
-  for (const [id, { account }] of latestById) {
-    accounts.push({
-      id,
-      type: AccountType.checking,
-      title: account.productName ?? 'Yettel račun',
-      instrument: account.instrument,
-      balance: account.balance,
-      ...account.available !== account.balance ? { available: account.available } : {},
-      syncIds: [account.accountNumber]
-    })
-  }
-  return accounts
+  return [...latestById].map(([id, statement]) => convertAccount(id, statement))
 }
+
+function convertAccount (id: string, { account, transactions }: ParsedStatement): Account {
+  const base = {
+    id,
+    title: account.productName ?? 'Yettel račun',
+    instrument: account.instrument,
+    balance: account.balance,
+    syncIds: [account.accountNumber]
+  }
+  switch (account.kind) {
+    case 'current':
+      return {
+        ...base,
+        type: AccountType.checking,
+        ...account.available !== account.balance ? { available: account.available } : {}
+      }
+    case 'savings':
+      return { ...base, type: AccountType.checking, savings: true }
+    case 'termDeposit': {
+      const terms = account.termDeposit
+      if (terms === null) {
+        throw new Error(`term deposit ${id} without terms`)
+      }
+      const opening = transactions.find(tx => OPENING_DEPOSIT.test(tx.description))
+      return {
+        ...base,
+        type: AccountType.deposit,
+        // The product label is cut at the page edge (`... 6M re`), so keep it up to the term.
+        title: /^(.*?\d+M)\b/.exec(base.title)?.[1] ?? base.title,
+        startDate: new Date(`${terms.openDate}T00:00:00`),
+        // Only the statement of the opening month shows the deposited amount.
+        startBalance: opening?.amount ?? account.balance,
+        capitalization: false,
+        percent: terms.interestRate,
+        endDateOffsetInterval: 'month',
+        endDateOffset: terms.termMonths,
+        payoffInterval: null,
+        payoffStep: 0
+      }
+    }
+  }
+}
+
+const OPENING_DEPOSIT = /^Otvaranje oro[cč]ene/i
+const OWN_TRANSFER = /^(?:Interni transfer|Prenos na racun|Otvaranje oro[cč]ene)/i
 
 function nameTokens (name: string): string[] {
   return name.toUpperCase().split(/\s+/).filter(token => token !== '')
@@ -51,37 +85,60 @@ export function isOwnNameCounterparty (description: string, holderName: string |
   return counterparty.includes(first) && counterparty.includes(last)
 }
 
-function convertTransaction (raw: ParsedStatementTransaction, account: ParsedStatementAccount): Transaction {
+function convertTransaction (raw: ParsedStatementTransaction, account: ParsedStatementAccount): ExtendedTransaction {
   const { accountNumber, instrument } = account
   const invoice: Amount | null = raw.originalAmount !== null && raw.originalInstrument !== null && raw.originalInstrument !== instrument
     ? { sum: raw.originalAmount, instrument: raw.originalInstrument }
     : null
-  const ownName = isOwnNameCounterparty(raw.description, account.holderName)
-  return {
+  const main: Movement = {
+    id: raw.id,
+    account: { id: accountId(accountNumber, instrument) },
+    invoice,
+    sum: raw.amount,
+    fee: 0
+  }
+  const transaction: ExtendedTransaction = {
     hold: false,
     date: new Date(`${raw.date}T00:00:00`),
-    movements: [
-      {
-        id: raw.id,
-        account: { id: accountId(accountNumber, instrument) },
-        invoice,
-        sum: raw.amount,
+    movements: [main],
+    merchant: null,
+    comment: null
+  }
+
+  if (OWN_TRANSFER.test(raw.description)) {
+    // Both legs of a transfer between the client's Yettel accounts share the first 11 digits of the reference.
+    return { ...transaction, groupKeys: [raw.id.slice(0, 11)] }
+  }
+  if ((raw.amount > 0 && /^Uplata gotovine\b/i.test(raw.description)) || (raw.amount < 0 && /^Isplata gotovine\b/i.test(raw.description))) {
+    return {
+      ...transaction,
+      movements: [main, {
+        id: null,
+        account: { type: AccountType.cash, instrument, company: null, syncIds: null },
+        invoice: null,
+        sum: -raw.amount,
         fee: 0
-      }
-    ],
-    merchant: raw.description !== '' && !ownName
+      }],
+      comment: raw.description
+    }
+  }
+  if (isOwnNameCounterparty(raw.description, account.holderName)) {
+    return { ...transaction, comment: raw.description }
+  }
+  return {
+    ...transaction,
+    merchant: raw.description !== ''
       ? {
           fullTitle: raw.description,
           mcc: null,
           location: null
         }
-      : null,
-    comment: ownName ? raw.description : null
+      : null
   }
 }
 
 export function convertTransactions (statements: ParsedStatement[]): Transaction[] {
-  const byKey = new Map<string, Transaction>()
+  const byKey = new Map<string, ExtendedTransaction>()
   for (const { account, transactions } of statements) {
     const id = accountId(account.accountNumber, account.instrument)
     for (const raw of transactions) {
@@ -91,5 +148,5 @@ export function convertTransactions (statements: ParsedStatement[]): Transaction
       }
     }
   }
-  return [...byKey.values()]
+  return adjustTransactions({ transactions: [...byKey.values()] })
 }
