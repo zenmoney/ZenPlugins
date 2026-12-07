@@ -5,12 +5,14 @@ function statement (transactions: ParsedStatementTransaction[], instrument = 'RS
   return {
     account: {
       accountNumber: '115000000000000000',
+      kind: 'current',
       instrument,
       balance: 11072.98,
       available: 11072.98,
       balanceDate: '2026-10-31',
       productName: 'Multivalutni račun - rezidenti',
-      holderName: 'Petar Jovan Petrović'
+      holderName: 'Petar Jovan Petrović',
+      termDeposit: null
     },
     transactions
   }
@@ -29,14 +31,14 @@ describe('convertTransactions', () => {
         hold: false,
         date: new Date('2026-10-07T00:00:00'),
         movements: [{ id: '35000000000001', account: { id: '115000000000000000-RSD' }, invoice: null, sum: 500, fee: 0 }],
-        merchant: { fullTitle: 'AdvantageYSCashBack', mcc: null, location: null },
-        comment: null
+        merchant: null,
+        comment: 'AdvantageYSCashBack'
       },
       {
         hold: false,
         date: new Date('2026-10-23T00:00:00'),
         movements: [{ id: '94000000000001', account: { id: '115000000000000000-RSD' }, invoice: null, sum: -1200, fee: 0 }],
-        merchant: { fullTitle: 'GooglePay PRODAVNICA 1, BEOGRAD', mcc: null, location: null },
+        merchant: { country: null, city: 'BEOGRAD', title: 'PRODAVNICA 1', mcc: null, location: null },
         comment: null
       },
       {
@@ -88,6 +90,26 @@ describe('convertTransactions', () => {
         comment: 'PETAR PETROVIĆ, BULEVAR KRALJA ARSENIJA ČARNO'
       }
     ])
+  })
+})
+
+describe('convertTransactions payee', () => {
+  function convertOne (description: string, amount = -100): unknown {
+    const tx: ParsedStatementTransaction = { id: '94000000000009', date: '2026-10-25', amount, originalAmount: null, originalInstrument: null, description }
+    const { merchant, comment } = convertTransactions([statement([tx])])[0]
+    return { merchant, comment }
+  }
+
+  it.each([
+    ['GooglePay NS SPORT FITNESS&amp;G, NOVI SAD', -150, { merchant: { country: null, city: 'NOVI SAD', title: 'NS SPORT FITNESS&G', mcc: null, location: null }, comment: null }],
+    ['QR placanja - EPS AD Beograd', -9097.88, { merchant: { fullTitle: 'EPS AD Beograd', mcc: null, location: null }, comment: null }],
+    ['POLAR* SHOP, SAN FRANCISCO', -3051.5, { merchant: { fullTitle: 'POLAR* SHOP, SAN FRANCISCO', mcc: null, location: null }, comment: null }],
+    ['Kamata - dinarska štednja', 76.95, { merchant: null, comment: 'Kamata - dinarska štednja' }],
+    ['Porez - devizna štednja', -0.08, { merchant: null, comment: 'Porez - devizna štednja' }],
+    ['Mesečna naknada', -6, { merchant: null, comment: 'Mesečna naknada' }],
+    ['POMOC I POKLONI', 2483, { merchant: null, comment: 'POMOC I POKLONI' }]
+  ])('%s', (description, amount, expected) => {
+    expect(convertOne(description, amount)).toEqual(expected)
   })
 })
 

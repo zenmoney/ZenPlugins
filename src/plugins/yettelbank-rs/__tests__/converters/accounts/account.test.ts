@@ -6,12 +6,14 @@ function statement (balanceDate: string, balance: number): ParsedStatement {
   return {
     account: {
       accountNumber: '115000000000000000',
+      kind: 'current',
       instrument: 'RSD',
       balance,
       available: balance,
       balanceDate,
       productName: 'Multivalutni račun - rezidenti',
-      holderName: 'Petar Jovan Petrović'
+      holderName: 'Petar Jovan Petrović',
+      termDeposit: null
     },
     transactions: []
   }
@@ -39,12 +41,14 @@ describe('convertAccounts', () => {
     const eur: ParsedStatement = {
       account: {
         accountNumber: '115000000000000000',
+        kind: 'current',
         instrument: 'EUR',
         balance: 25.5,
         available: 25.5,
         balanceDate: '2026-10-31',
         productName: 'Multivalutni račun - rezidenti',
-        holderName: 'Petar Jovan Petrović'
+        holderName: 'Petar Jovan Petrović',
+        termDeposit: null
       },
       transactions: []
     }

@@ -1,4 +1,4 @@
-import { ParsedStatement, ParsedStatementAccount, ParsedStatementTransaction } from './models'
+import { ParsedStatement, ParsedStatementAccount, ParsedStatementAccountKind, ParsedStatementTransaction, ParsedTermDeposit } from './models'
 
 function fixEncoding (text: string): string {
   return text.replace(/ÄŚ/g, 'Č')
@@ -54,13 +54,42 @@ function parseClosingBalance (lines: string[]): number | null {
   return null
 }
 
+const PRODUCT_LINE = /^(?:Multivalutni|Dinarska|Devizna)\b/
+
 function parseProductName (lines: string[]): string | null {
   const index = lines.findIndex(line => line.startsWith('Datum izvoda:'))
   const candidate = index > 0 ? lines[index - 1] : undefined
-  if (candidate === undefined || AMOUNT_LINE.test(candidate) || /^\d/.test(candidate)) {
-    return null
+  if (candidate !== undefined && !AMOUNT_LINE.test(candidate) && !/^\d/.test(candidate)) {
+    return candidate
   }
-  return candidate
+  // Only the first page carries `Datum izvoda`; other sections print the product in the page footer.
+  return lines.find(line => PRODUCT_LINE.test(line)) ?? null
+}
+
+function parseKind (productName: string | null): ParsedStatementAccountKind {
+  if (productName !== null && /oro[cč]ena\s+[sš]tednja/i.test(productName)) {
+    return 'termDeposit'
+  }
+  if (productName !== null && /[sš]tednja\s+po\s+vi[dđ]enju/i.test(productName)) {
+    return 'savings'
+  }
+  return 'current'
+}
+
+function parseTermDeposit (text: string): ParsedTermDeposit {
+  const term = extractField(text, /Period orocenja:\s*(\d+)\s*M\b/)
+  const open = extractField(text, new RegExp(`Datum orocenja:\\s*(${DATE})`))
+  const maturity = extractField(text, new RegExp(`Datum dospeca:\\s*(${DATE})`))
+  const rate = extractField(text, /Primenjena NKS:\s*konformna\s+(\d+(?:\.\d+)?)\s*%/)
+  if (term === null || open === null || maturity === null || rate === null) {
+    throw new Error('cannot parse Yettel Bank term deposit terms')
+  }
+  return {
+    openDate: parseDmyToIso(open),
+    maturityDate: parseDmyToIso(maturity),
+    termMonths: Number(term),
+    interestRate: Number(rate)
+  }
 }
 
 function parseHolderName (lines: string[]): string | null {
@@ -73,25 +102,35 @@ function parseHolderName (lines: string[]): string | null {
   return next === undefined || next.startsWith('Adresa:') ? null : next
 }
 
-function parseAccount (text: string, lines: string[]): ParsedStatementAccount {
+interface DocumentHeader {
+  holderName: string | null
+  balanceDate: string | null
+}
+
+function parseAccount (text: string, lines: string[], header: DocumentHeader): ParsedStatementAccount {
   const accountNumber = extractField(text, /Broj računa:\s*(\d+)/)
   const instrument = extractField(text, /Izvod po valuti:\s*([A-Z]{3})/)
   const availableRaw = extractField(text, new RegExp(`Raspoloživa sredstva:\\s*(${AMOUNT})`))
-  const balanceDateRaw = extractField(text, new RegExp(`Datum izvoda:\\s*(${DATE})`))
+  const balanceDateRaw = extractField(text, new RegExp(`Datum izvoda:\\s*(${DATE})`)) ?? header.balanceDate
   const balance = parseClosingBalance(lines)
 
-  if (accountNumber === null || instrument === null || availableRaw === null || balanceDateRaw === null || balance === null) {
+  if (accountNumber === null || instrument === null || balanceDateRaw === null || balance === null) {
     throw new Error('cannot parse Yettel Bank statement header')
   }
 
+  const productName = parseProductName(lines)
+  const kind = parseKind(productName)
   return {
     accountNumber,
+    kind,
     instrument,
     balance,
-    available: parseSerbianAmount(availableRaw),
+    // Savings and term deposit sections do not print available funds.
+    available: availableRaw === null ? balance : parseSerbianAmount(availableRaw),
     balanceDate: parseDmyToIso(balanceDateRaw),
-    productName: parseProductName(lines),
-    holderName: parseHolderName(lines)
+    productName,
+    holderName: parseHolderName(lines) ?? header.holderName,
+    termDeposit: kind === 'termDeposit' ? parseTermDeposit(text) : null
   }
 }
 
@@ -150,14 +189,26 @@ export function isYettelStatement (content: string): boolean {
   return content.includes('Yettel Bank ad Beograd') && /\bIZVOD\b/.test(content)
 }
 
+// One PDF lists every account of the client: each `Broj računa:` starts a section with its own row numbering.
 export function parseStatement (content: string): ParsedStatement[] {
   if (!isYettelStatement(content)) {
     throw new Error('not a Yettel Bank statement')
   }
   const text = unwrapOriginalCurrency(fixEncoding(content))
-  const lines = toLines(text)
-  return [{
-    account: parseAccount(text, lines),
-    transactions: parseTransactions(lines)
-  }]
+  const starts = [...text.matchAll(/^[ \t]*Broj računa:/gm)].map(match => match.index as number)
+  if (starts.length === 0) {
+    throw new Error('cannot parse Yettel Bank statement header')
+  }
+  const header: DocumentHeader = {
+    holderName: parseHolderName(toLines(text.slice(0, starts[0]))),
+    balanceDate: extractField(text, new RegExp(`Datum izvoda:\\s*(${DATE})`))
+  }
+  return starts.map((start, i) => {
+    const section = text.slice(start, starts[i + 1] ?? text.length)
+    const lines = toLines(section)
+    return {
+      account: parseAccount(section, lines, header),
+      transactions: parseTransactions(lines)
+    }
+  })
 }
