@@ -85,9 +85,21 @@ if (!('clearCookies' in ZenMoney)) {
   }
 }
 
+const ADAPTED = '__zpAdapted'
+
+// The Bootloader plugin runs these polyfills itself and then evaluates the plugin bundle, which runs them again:
+// adapting an already adapted method would hand the native one nested arguments.
+function adaptHostMethod (name, adapt) {
+  if (ZenMoney[name]?.[ADAPTED]) {
+    return
+  }
+  const adapted = adapt(ZenMoney[name])
+  adapted[ADAPTED] = true
+  ZenMoney[name] = adapted
+}
+
 if (!ZenMoney.fetch) {
-  const pickDocuments = ZenMoney.pickDocuments
-  ZenMoney.pickDocuments = async (mimeTypes, allowMultipleSelection) => {
+  adaptHostMethod('pickDocuments', pickDocuments => async (mimeTypes, allowMultipleSelection) => {
     return new Promise((resolve, reject) => {
       if (typeof pickDocuments !== 'function') {
         return reject(new IncompatibleVersionError())
@@ -100,17 +112,15 @@ if (!ZenMoney.fetch) {
         }
       })
     })
-  }
+  })
 } else {
-  const pickDocuments = ZenMoney.pickDocuments
-  ZenMoney.pickDocuments = async (mimeTypes, allowMultipleSelection) => {
+  adaptHostMethod('pickDocuments', pickDocuments => async (mimeTypes, allowMultipleSelection) => {
     return pickDocuments.call(ZenMoney, { mimeTypes, allowMultipleSelection })
-  }
+  })
 }
 
 if (!ZenMoney.fetch) {
-  const takePicture = ZenMoney.takePicture
-  ZenMoney.takePicture = async (format) => {
+  adaptHostMethod('takePicture', takePicture => async (format) => {
     return new Promise((resolve, reject) => {
       if (typeof takePicture !== 'function') {
         return reject(new IncompatibleVersionError())
@@ -123,7 +133,7 @@ if (!ZenMoney.fetch) {
         }
       })
     })
-  }
+  })
 }
 
 if (!ZenMoney.locale) {
