@@ -62,7 +62,12 @@ function convertAccount (id: string, { account, transactions }: ParsedStatement)
 }
 
 const OPENING_DEPOSIT = /^Otvaranje oro[cč]ene/i
+const BANK_OPERATION = /^(?:Kamata|Porez|Mesečna naknada|Naknada)\b/i
 const OWN_TRANSFER = /^(?:Interni transfer|Prenos na racun|Otvaranje oro[cč]ene)/i
+
+function cleanDescription (text: string): string {
+  return text.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+}
 
 function nameTokens (name: string): string[] {
   return name.toUpperCase().split(/\s+/).filter(token => token !== '')
@@ -122,19 +127,21 @@ function convertTransaction (raw: ParsedStatementTransaction, account: ParsedSta
       comment: raw.description
     }
   }
-  if (isOwnNameCounterparty(raw.description, account.holderName)) {
-    return { ...transaction, comment: raw.description }
+  const description = cleanDescription(raw.description)
+  const googlePay = /^GooglePay (.+), ([^,]+)$/.exec(description)
+  if (googlePay !== null) {
+    return { ...transaction, merchant: { country: null, city: googlePay[2], title: googlePay[1], mcc: null, location: null } }
   }
-  return {
-    ...transaction,
-    merchant: raw.description !== ''
-      ? {
-          fullTitle: raw.description,
-          mcc: null,
-          location: null
-        }
-      : null
+  const qr = /^QR placanja - (.+)$/.exec(description)
+  if (qr !== null) {
+    return { ...transaction, merchant: { fullTitle: qr[1], mcc: null, location: null } }
   }
+  // Incoming payments print either the payer or the payment purpose, and bank charges name the operation,
+  // so only outgoing payments carry a reliable payee.
+  if (description === '' || raw.amount > 0 || BANK_OPERATION.test(description) || isOwnNameCounterparty(description, account.holderName)) {
+    return { ...transaction, comment: description !== '' ? description : null }
+  }
+  return { ...transaction, merchant: { fullTitle: description, mcc: null, location: null } }
 }
 
 export function convertTransactions (statements: ParsedStatement[]): Transaction[] {
