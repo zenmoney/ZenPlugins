@@ -7,7 +7,7 @@ import {
   TemporaryError
 } from '../../errors'
 
-const appVersion = '3.5.6'
+const appVersion = '3.6.7'
 const baseUrl = 'https://b2c-api.kapitalbank.uz/api/v1'
 const sensitiveHeaders = {
   Authorization: true,
