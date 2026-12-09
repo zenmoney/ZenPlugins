@@ -322,7 +322,7 @@ async function requestAccounts (fp, sessionCookies) {
     method: 'POST',
     headers: { Cookie: sessionCookies },
     body: {
-      section: 'payments',
+      section: 'cards',
       method: 'index'
     },
     sanitizeResponseLog: { body: logAccountList }
