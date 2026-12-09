@@ -77,6 +77,41 @@ describe('scrape', () => {
     expect(result.accounts).toHaveLength(1)
     expect(dataApi.currentData.sessionCookies).toBe('PHPSESSID=rotatedibanksession;')
   })
+
+  it('should reuse the card list and load a 15-day history in one request', async () => {
+    mockZenMoney({ sessionCookies: 'PHPSESSID=savedsession;' })
+    mockFetchAccounts()
+    // The December 2026 app log advertises maxPeriodDays=90 for this endpoint.
+    mockFetchTransactions({ dateFrom: '19.12.2025' })
+    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    try {
+      const { accounts, transactions } = await scrape({
+        preferences: { login: '123456789', password: 'pass' },
+        fromDate: new Date(2025, 11, 19),
+        toDate: new Date(2026, 0, 2)
+      })
+
+      expect(accounts).toHaveLength(1)
+      expect(transactions).toHaveLength(1)
+      const requests = debug.mock.calls.filter(([kind]) => kind === 'request').map(([, request]) => request)
+      expect(requests.map(({ body }) => [body.section, body.method])).toEqual([
+        ['payments', 'index'],
+        ['cards', 'history']
+      ])
+      expect(requests[0].headers.Cookie).toMatch(/^<string\[\d+\]>$/)
+      expect(requests[1].body).toMatchObject({ dateFrom: '19.12.2025', dateTo: '02.01.2026' })
+
+      const [cards, history] = debug.mock.calls.filter(([kind]) => kind === 'response').map(([, response]) => response.body.values)
+      expect(cards.cards[0]).toMatchObject({ id: '30848200', cardSuffix: '1111', currency: 'BYN' })
+      expect(cards.cards[0]).not.toHaveProperty('cardHolder')
+      expect(cards).not.toHaveProperty('infMsg')
+      expect(cards).not.toHaveProperty('paymentsTree')
+      expect(history.history).toHaveLength(1)
+      expect(history).not.toHaveProperty('currentCard')
+    } finally {
+      debug.mockRestore()
+    }
+  })
 })
 
 function mockExpiredSavedSession () {
@@ -238,7 +273,7 @@ function mockFetchAccounts () {
   })
 }
 
-function mockFetchTransactions () {
+function mockFetchTransactions ({ dateFrom = '27.12.2025' } = {}) {
   fetchMock.once({
     method: 'POST',
     matcher: (url, { body }) => url === 'https://ibank.belinvestbank.by/app_api' &&
@@ -314,7 +349,7 @@ function mockFetchTransactions () {
             currency: 'BYN',
             type: 'БЕЛКАРТ-Maestro'
           },
-          dateFrom: '27.12.2025',
+          dateFrom,
           dateTo: '02.01.2026',
           emailSubscribed: false,
           enableCorp: '1',
