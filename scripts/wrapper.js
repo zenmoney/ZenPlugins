@@ -124,7 +124,7 @@ function main (command, args) {
       const pluginNames = args.slice(pluginIndex + 1)
       for (const selector of pluginNames) {
         const plugin = resolvePluginSelection(selector)
-        if (plugin && plugin.family === 'receiptFetchers') throw new Error('The browser harness supports bank plugins only')
+        if (plugin && plugin.family !== 'plugins') throw new Error('The browser harness supports bank plugins only')
       }
       runCommandSync(command, args.slice(0, pluginIndex).concat(`PLUGIN=${pluginNames.join(',')}`))
     }

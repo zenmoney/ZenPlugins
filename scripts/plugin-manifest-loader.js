@@ -98,18 +98,28 @@ function readPluginModule (directory, exported, serializeManifest, scrapeRoot) {
   return { index, descriptor }
 }
 
-function checkTypes (directory, root) {
+function checkTypes (directory, root, family, descriptor) {
   const files = ts.sys.readDirectory(directory, ['.ts'], ['**/__tests__/**'])
   if (files.length === 0) return
   const configFile = path.join(root, 'tsconfig.json')
   const config = ts.readConfigFile(configFile, ts.sys.readFile)
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'))
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
-  const program = ts.createProgram([...files, ...['index.d.ts', 'imports.d.ts'].map(file => path.join(root, 'src/types', file))], {
+  const options = {
     ...parsed.options,
     noEmit: true,
     typeRoots: [path.join(root, 'node_modules/@types')]
-  })
+  }
+  const host = ts.createCompilerHost(options)
+  const roots = [...files, ...['index.d.ts', 'imports.d.ts'].map(file => path.join(root, 'src/types', file))]
+  if (family === 'documentParsers') {
+    const contract = `import type { ParseDocument, DocumentParserOutput } from '..'; const operation: ParseDocument<DocumentParserOutput<${JSON.stringify(descriptor.id)}>> = plugin.parseDocument`
+    const filename = path.join(directory, '__check_plugin_contract__.ts')
+    const readFile = host.readFile.bind(host)
+    host.readFile = file => path.resolve(file) === filename ? `import * as plugin from './index'; ${contract}` : readFile(file)
+    roots.push(filename)
+  }
+  const program = ts.createProgram(roots, options, host)
   const errors = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)].filter(error => error.category === ts.DiagnosticCategory.Error)
   if (errors.length) throw new Error(ts.formatDiagnostics(errors, { getCurrentDirectory: () => root, getCanonicalFileName: file => file, getNewLine: () => '\n' }))
 }
@@ -132,19 +142,20 @@ module.exports = result;
 }
 
 module.exports = async function (source) {
-  const { emitManifest = false, manifestParser } = this.getOptions()
+  const { emitManifest = false, manifestParser, family } = this.getOptions()
   if (path.extname(this.resourcePath) !== '.xml') {
     check(typeof manifestParser === 'string', 'Missing module manifest parser')
-    const { serializeManifest } = require(manifestParser)
+    const loadMetadata = file => this.importModule(`!!${require.resolve('esbuild-loader')}?target=es2020!${file}`)
+    const { serializeManifest } = await loadMetadata(manifestParser)
     // Recheck operation exports and types when plugin sources change.
     this.cacheable(false)
     const directory = path.dirname(this.resourcePath)
     const root = path.resolve(__dirname, '..')
     this.addContextDependency(directory)
-    checkTypes(directory, root)
     // Compile and import author metadata at build time, bypassing this runtime loader.
-    const exported = await this.importModule(`!!${require.resolve('esbuild-loader')}?target=es2020!${this.resourcePath}`)
+    const exported = await loadMetadata(this.resourcePath)
     const { index, descriptor } = readPluginModule(directory, exported, serializeManifest, path.join(root, 'src/plugins'))
+    checkTypes(directory, root, family, descriptor)
     if (emitManifest) this.emitFile('ZenmoneyManifest.json', JSON.stringify(descriptor, null, 2) + '\n')
     return generatePluginLoader(index, descriptor)
   }

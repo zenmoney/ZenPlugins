@@ -31,7 +31,7 @@ The shared [webpack configuration](../../scripts/webpack.config.js) supports two
 - Scrape plugins in `src/plugins/` use `ZenmoneyManifest.xml` and an `index.ts` or `index.js` module. The bundle adapts `scrape` to the host's `main` entrypoint; modules can also export `main` directly. Entrypoints and optional settings follow the [scrape file conventions](scrape/manifest.md#source-files-and-build-output).
 - The general module format uses `ZenmoneyManifest.ts` (or `.js`) for metadata and `index.ts` (or `.js`) for named operation functions. The runtime receives metadata and exposes every declared operation through the same asynchronous lifecycle. The source family selects its domain manifest parser: `src/receiptFetchers/` uses the [receipt parser](../../src/common/receiptFetcher/manifest.ts), shared by builds and tests. The loader checks source files and matches exported operations to `capabilities`.
 
-Receipt fetchers are the current consumer of the general module format. Their descriptor validation and operation contracts remain receipt-specific. Future types can reuse this pipeline after adding their discovery, metadata and operation contracts; they do not need a separate builder solely because they are not receipt plugins.
+Receipt fetchers and [document parsers](statement-parsers.md#document-parsers) use the general module format. Each family validates its own descriptors and operation contracts.
 
 ## Publication metadata
 
@@ -43,4 +43,4 @@ Bundles MUST NOT embed `version` or `build` in `ZenMoney.manifest`. Local develo
 
 A plugin name is its source directory name and command-line build target. Names MUST be unique across all plugin types, including `src/plugins/` and `src/receiptFetchers/`. Only directories with a type-specific manifest declare plugins; helper directories do not reserve names. Shared commands reject duplicate plugin names before running a build, lint or test command, including when an unrelated plugin is selected.
 
-New plugin manifest IDs MUST equal the source name and remain unchanged in generated artifacts. No type namespace or generated prefix is added. Receipt IDs MUST also avoid existing bank manifest IDs, including legacy IDs that differ from their directories. Existing bank identities remain unchanged. Use `yarn build <PLUGIN_ID> [<PLUGIN_ID> ...]` for either type; the builder selects the manifest and loader from the source location. See [commands](../project/workflow.md#commands) for outputs.
+New plugin manifest IDs MUST equal the source name and remain unchanged in generated artifacts. No type namespace or generated prefix is added. Module plugin IDs MUST also avoid existing bank manifest IDs, including legacy IDs that differ from their directories. Existing bank identities remain unchanged. Use `yarn build <PLUGIN_ID> [<PLUGIN_ID> ...]` for any family. The builder selects the manifest and loader from the source location. See [commands](../project/workflow.md#commands) for outputs.

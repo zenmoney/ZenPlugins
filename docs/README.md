@@ -8,6 +8,7 @@ Start with the plugin type. Each branch has two routes: **develop a new plugin**
 | --- | --- | --- |
 | Account and transaction synchronization | `scrape` loads financial products and history from APIs, websites, public ledgers or selected statements; `src/plugins/` | [Scrape](plugins/scrape/README.md) |
 | Receipt retrieval and code preview | `fetchReceipt` retrieves a receipt; `parseReceiptCode` previews a code locally; plugins may implement either or both; `src/receiptFetchers/` | [Receipt fetchers](plugins/receipt-fetchers/README.md) |
+| Document parsing | `parseDocument` reads one file into a portable representation for statement parsers. Source in `src/documentParsers/`. | [Document parsers](plugins/statement-parsers.md#document-parsers) |
 
 ## Shared sections
 

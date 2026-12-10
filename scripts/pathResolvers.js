@@ -42,7 +42,7 @@ function resolvePlugin (pluginName) {
 }
 function discoverPlugins (root = resolveFromRoot('.')) {
   const plugins = new Map()
-  for (const family of ['plugins', 'receiptFetchers']) {
+  for (const family of ['plugins', 'receiptFetchers', 'documentParsers']) {
     const sourceRoot = path.join(root, 'src', family)
     if (!fs.existsSync(sourceRoot)) continue
     const manifests = family === 'plugins' ? ['ZenmoneyManifest.xml'] : ['ZenmoneyManifest.ts', 'ZenmoneyManifest.js']
