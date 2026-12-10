@@ -2,7 +2,7 @@
 <provider>
     <id>mbank-kg</id>
     <company>16191</company>
-    <codeRequired>false</codeRequired>
+    <codeRequired>true</codeRequired>
     <api>public</api>
     <description>Импорт выписки MBANK (Кыргызстан) из файла. Данные обрабатываются локально на устройстве и не передаются в интернет.
 
