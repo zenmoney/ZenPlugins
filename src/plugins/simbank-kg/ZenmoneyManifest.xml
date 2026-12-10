@@ -2,7 +2,7 @@
 <provider>
     <id>simbank-kg</id>
     <company>16076</company>
-    <codeRequired>false</codeRequired>
+    <codeRequired>true</codeRequired>
     <api>public</api>
     <description>Импорт выписки Simbank (Кыргызстан) из файла .pdf. Как получить файл: в мобильном приложении Simbank откройте настройки карты и нажмите «Выписка по карте», сохраните PDF (русский, кыргызский или английский — подойдёт любой) и выберите его здесь. Можно выбрать сразу несколько файлов; они обрабатываются локально на устройстве.</description>
 </provider>
