@@ -86,7 +86,24 @@ export async function parsePdf (pdfBlob) {
 
   try {
     // dirty hack with unhandled rejection handler to make pdf library properly throw errors
-    return await pdfOrThrow(arrayBuffer, { pagerender: parsePage })
+    let pagesRead = 0
+    let pageFailure
+    const result = await pdfOrThrow(arrayBuffer, {
+      async pagerender (page) {
+        try {
+          const text = await parsePage(page)
+          pagesRead++
+          return text
+        } catch (error) {
+          pageFailure ??= { error }
+          throw error
+        }
+      }
+    })
+    // pdf-extraction substitutes an empty string after getPage or pagerender rejects.
+    if (pageFailure) throw pageFailure.error
+    if (pagesRead !== result.numpages) throw new Error(`Could only read ${pagesRead} of ${result.numpages} PDF pages`)
+    return result
   } catch (e) {
     if (!PDF_PARSER_URL) {
       throw e
