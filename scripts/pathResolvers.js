@@ -1,5 +1,6 @@
 const path = require('path')
 const fs = require('fs')
+const { hasStatementParserPrefix } = require('../src/common/pluginManifest.ts')
 
 const resolveFromRoot = relativePath => path.resolve(path.join(__dirname, '..'), relativePath) // __dirname = scripts
 
@@ -42,7 +43,7 @@ function resolvePlugin (pluginName) {
 }
 function discoverPlugins (root = resolveFromRoot('.')) {
   const plugins = new Map()
-  for (const family of ['plugins', 'receiptFetchers', 'documentParsers']) {
+  for (const family of ['plugins', 'receiptFetchers', 'statementParsers', 'documentParsers']) {
     const sourceRoot = path.join(root, 'src', family)
     if (!fs.existsSync(sourceRoot)) continue
     const manifests = family === 'plugins' ? ['ZenmoneyManifest.xml'] : ['ZenmoneyManifest.ts', 'ZenmoneyManifest.js']
@@ -50,6 +51,9 @@ function discoverPlugins (root = resolveFromRoot('.')) {
       const directory = path.join(sourceRoot, name)
       if (!fs.statSync(directory).isDirectory() || !manifests.some(manifest => fs.existsSync(path.join(directory, manifest)))) continue
       if (plugins.has(name)) throw new Error(`Duplicate plugin name: ${name} (${plugins.get(name).family} and ${family})`)
+      if (hasStatementParserPrefix(name) !== (family === 'statementParsers')) {
+        throw new Error(`Invalid plugin name src/${family}/${name}: only statement parsers use the required statement- prefix`)
+      }
       plugins.set(name, { family, name, directory })
     }
   }

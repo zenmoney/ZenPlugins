@@ -11,6 +11,8 @@ Applies to scrape plugins whose financial source is a user-selected statement, s
 
 ## Module boundaries
 
+For an existing scrape ID backed by a [statement parser](../statement-parsers.md), use [createStatementScraper](../../../src/common/statementScraper.ts) as in [Kaspi](../../../src/plugins/kaspi/index.ts). The scrape package bundles the document and bank parser entrypoints. It keeps the optional guide and multi-file picker, reads the supported MIME types from the bank manifest and passes the complete selection to the bank in one call. The user has already chosen the bank, so a declined file fails the import. Keep recognition, conversion and merging in the parser packages.
+
 | Module | Responsibility |
 | --- | --- |
 | `index` | Export `scrape`, set the plugin language, pass execution context, own any physical persistence, call acquisition/conversion, group transactions, apply skips, assemble the result |
@@ -41,4 +43,4 @@ Parser/converter tests use complete source documents/records under [fixture rule
 
 Verify supported formats/languages, several accounts, empty history with valid accounts, overlapping files, repeat imports, file-order independence, latest-snapshot selection, identical-looking distinct rows, transfer grouping, and mixed skipped accounts where supported. For entrypoint changes, select [focused tests](../../project/testing.md#focused-tests-outside-conversion) for full import despite scrape dates/first-run state, background rejection, missing required selection, or failure after a selected file fails. Generic control-flow cases follow the shared [model boundary](../../project/testing.md#model-tests).
 
-Existing [MBank](../../../src/plugins/mbank-kg/README.md) and [Simbank](../../../src/plugins/simbank-kg/README.md) notes describe their statement formats and full-file import scope; they are evidence references, not proof that every current implementation follows all rules above.
+Existing [MBank](../../../src/statementParsers/statement-mbank-kg/README.md) and [Simbank](../../../src/statementParsers/statement-simbank-kg/README.md) notes describe their statement formats and full-file import scope; they are evidence references, not proof that every current implementation follows all rules above.

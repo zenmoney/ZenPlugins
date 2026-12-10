@@ -31,7 +31,7 @@ The shared [webpack configuration](../../scripts/webpack.config.js) supports two
 - Scrape plugins in `src/plugins/` use `ZenmoneyManifest.xml` and an `index.ts` or `index.js` module. The bundle adapts `scrape` to the host's `main` entrypoint; modules can also export `main` directly. Entrypoints and optional settings follow the [scrape file conventions](scrape/manifest.md#source-files-and-build-output).
 - The general module format uses `ZenmoneyManifest.ts` (or `.js`) for metadata and `index.ts` (or `.js`) for named operation functions. The runtime receives metadata and exposes every declared operation through the same asynchronous lifecycle. The source family selects its domain manifest parser: `src/receiptFetchers/` uses the [receipt parser](../../src/common/receiptFetcher/manifest.ts), shared by builds and tests. The loader checks source files and matches exported operations to `capabilities`.
 
-Receipt fetchers and [document parsers](statement-parsers.md#document-parsers) use the general module format. Each family validates its own descriptors and operation contracts.
+Receipt fetchers, [statement parsers and document parsers](statement-parsers.md) use the general module format. Each family validates its own descriptors and operation contracts. The statement parser build checks its referenced document parsers and their supported MIME types.
 
 ## Publication metadata
 
@@ -41,6 +41,6 @@ Bundles MUST NOT embed `version` or `build` in `ZenMoney.manifest`. Local develo
 
 ## Plugin names
 
-A plugin name is its source directory name and command-line build target. Names MUST be unique across all plugin types, including `src/plugins/` and `src/receiptFetchers/`. Only directories with a type-specific manifest declare plugins; helper directories do not reserve names. Shared commands reject duplicate plugin names before running a build, lint or test command, including when an unrelated plugin is selected.
+A plugin name is its source directory name and command-line build target. Names MUST be unique across all plugin types, including scrape, receipt, document and statement plugins. Only directories with a type-specific manifest declare plugins; helper directories do not reserve names. Shared commands reject duplicate plugin names before running a build, lint or test command, including when an unrelated plugin is selected.
 
-New plugin manifest IDs MUST equal the source name and remain unchanged in generated artifacts. No type namespace or generated prefix is added. Module plugin IDs MUST also avoid existing bank manifest IDs, including legacy IDs that differ from their directories. Existing bank identities remain unchanged. Use `yarn build <PLUGIN_ID> [<PLUGIN_ID> ...]` for any family. The builder selects the manifest and loader from the source location. See [commands](../project/workflow.md#commands) for outputs.
+New plugin manifest IDs MUST equal the source name and remain unchanged in generated artifacts. Reserve the literal `statement-` prefix for statement parsers and require it in every statement parser ID. For country-specific parsers, place the country code last, as in `statement-example-kz`. Use the full ID in CLI commands. Module plugin IDs MUST also avoid existing bank manifest IDs, including legacy IDs that differ from their directories. Existing bank identities remain unchanged. Use `yarn build <PLUGIN_ID> [<PLUGIN_ID> ...]` for any family. The builder selects the manifest and loader from the source location. See [commands](../project/workflow.md#commands) for outputs.

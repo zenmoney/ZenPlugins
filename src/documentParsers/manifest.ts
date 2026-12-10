@@ -1,9 +1,9 @@
-import { check, keys, readMimeType, readPluginId } from '../common/pluginManifest'
+import { check, keys, readDocumentParserId, readMimeType } from '../common/pluginManifest'
 import type { DocumentParserRuntime, MimeType } from '.'
 
 export function serializeManifest (source: unknown): { id: string, runtime: DocumentParserRuntime, capabilities: { parseDocument: { mimeTypes: MimeType[] } }, files: { js: string[] } } {
   keys(source, ['id', 'runtime', 'capabilities'], 'manifest')
-  const id = readPluginId(source.id)
+  const id = readDocumentParserId(source.id)
   const runtime = source.runtime === undefined ? 'isolated' : source.runtime
   check(runtime === 'isolated' || runtime === 'webview', 'Invalid document parser runtime')
   keys(source.capabilities, ['parseDocument'], 'capabilities')

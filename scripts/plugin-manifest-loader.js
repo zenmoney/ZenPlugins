@@ -98,7 +98,7 @@ function readPluginModule (directory, exported, serializeManifest, scrapeRoot) {
   return { index, descriptor }
 }
 
-function checkTypes (directory, root, family, descriptor) {
+function checkTypes (directory, root, family, descriptor, outputDeclarations = []) {
   const files = ts.sys.readDirectory(directory, ['.ts'], ['**/__tests__/**'])
   if (files.length === 0) return
   const configFile = path.join(root, 'tsconfig.json')
@@ -111,9 +111,12 @@ function checkTypes (directory, root, family, descriptor) {
     typeRoots: [path.join(root, 'node_modules/@types')]
   }
   const host = ts.createCompilerHost(options)
-  const roots = [...files, ...['index.d.ts', 'imports.d.ts'].map(file => path.join(root, 'src/types', file))]
-  if (family === 'documentParsers') {
-    const contract = `import type { ParseDocument, DocumentParserOutput } from '..'; const operation: ParseDocument<DocumentParserOutput<${JSON.stringify(descriptor.id)}>> = plugin.parseDocument`
+  const roots = [...files, ...outputDeclarations, ...['index.d.ts', 'imports.d.ts'].map(file => path.join(root, 'src/types', file))]
+  if (family === 'statementParsers' || family === 'documentParsers') {
+    const statement = family === 'statementParsers'
+    const contract = statement
+      ? "import type { ParseStatements } from '..'; import type { manifest } from './ZenmoneyManifest'; const operation: ParseStatements<typeof manifest> = plugin.parseStatements"
+      : `import type { ParseDocument, DocumentParserOutput } from '..'; const operation: ParseDocument<DocumentParserOutput<${JSON.stringify(descriptor.id)}>> = plugin.parseDocument`
     const filename = path.join(directory, '__check_plugin_contract__.ts')
     const readFile = host.readFile.bind(host)
     host.readFile = file => path.resolve(file) === filename ? `import * as plugin from './index'; ${contract}` : readFile(file)
@@ -155,7 +158,28 @@ module.exports = async function (source) {
     // Compile and import author metadata at build time, bypassing this runtime loader.
     const exported = await loadMetadata(this.resourcePath)
     const { index, descriptor } = readPluginModule(directory, exported, serializeManifest, path.join(root, 'src/plugins'))
-    checkTypes(directory, root, family, descriptor)
+    const outputs = []
+    if (family === 'statementParsers') {
+      const { serializeManifest: documentManifest } = await loadMetadata(path.join(root, 'src/documentParsers/manifest.ts'))
+      const formats = descriptor.capabilities.parseStatements.mimeTypes
+      for (const id of new Set(Object.values(formats).flat())) {
+        const documentDirectory = path.join(root, 'src/documentParsers', id)
+        const dependency = resolveEntryFile(documentDirectory, 'ZenmoneyManifest')
+        this.addDependency(dependency)
+        const { manifest } = await loadMetadata(dependency)
+        const document = documentManifest(manifest)
+        check(document.id === id, 'Document parser id does not match directory')
+        for (const [mime, ids] of Object.entries(formats)) {
+          check(!ids.includes(id) || document.capabilities.parseDocument.mimeTypes.includes(mime), `${id} does not support ${mime}`)
+        }
+        const output = path.join(documentDirectory, 'output.d.ts')
+        if (fs.existsSync(output)) {
+          this.addDependency(output)
+          outputs.push(output)
+        } else this.addMissingDependency(output)
+      }
+    }
+    checkTypes(directory, root, family, descriptor, outputs)
     if (emitManifest) this.emitFile('ZenmoneyManifest.json', JSON.stringify(descriptor, null, 2) + '\n')
     return generatePluginLoader(index, descriptor)
   }
