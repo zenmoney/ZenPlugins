@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <provider>
     <id>bidv-vn</id>
-    <company>0</company>
+    <company>16147</company>
     <codeRequired>true</codeRequired>
     <description>
         Đồng bộ tài khoản thanh toán BIDV SmartBanking.
