@@ -1,3 +1,5 @@
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import crypto from 'crypto-js'
 import { generateRandomString } from '../../common/utils'
 import { TemporaryError } from '../../errors'
@@ -10,6 +12,7 @@ const DEVICE_OTP_MAX_GENERATIONS = 5
 
 const TOKEN_STATE_VERSION = 1
 const ENVELOPE_VERSION = 1
+const ENVELOPE_KEY_BYTES = 32
 const KDF_ITERATIONS = 120000
 const OTP_PERIOD_SECONDS = 30
 const OTP_DIGITS = 6
@@ -99,14 +102,13 @@ function timeCounter (now, offsetPeriods = 0) {
 }
 
 function deriveEnvelopeKeys (pin, saltHex) {
-  const derived = crypto.PBKDF2(pin, crypto.enc.Hex.parse(saltHex), {
-    keySize: 16,
-    iterations: KDF_ITERATIONS,
-    hasher: crypto.algo.SHA256
-  }).toString(crypto.enc.Hex)
+  const derived = pbkdf2(sha256, Uint8Array.from(asciiBytes(pin)), Uint8Array.from(hexToBytes(saltHex)), {
+    c: KDF_ITERATIONS,
+    dkLen: ENVELOPE_KEY_BYTES * 2
+  })
   return {
-    encryptionKey: crypto.enc.Hex.parse(derived.slice(0, 64)),
-    macKey: crypto.enc.Hex.parse(derived.slice(64))
+    encryptionKey: bytesToWordArray(derived.subarray(0, ENVELOPE_KEY_BYTES)),
+    macKey: bytesToWordArray(derived.subarray(ENVELOPE_KEY_BYTES))
   }
 }
 

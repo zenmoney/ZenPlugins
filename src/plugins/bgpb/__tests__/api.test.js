@@ -51,9 +51,9 @@ describe('request logging', () => {
 
     await expect(login('login-value', 'password-value')).resolves.toBe('response-secret-sid')
     const loginRequest = global.fetch.mock.calls[0][1]
-    expect(loginRequest.headers['User-Agent']).toBe('DailyFin/1.7.1 (Android; unknownAndroidSDKbuiltforx86; Android 11)')
-    expect(loginRequest.body).toContain('<Parameter Id="AppVersion">1.7.1</Parameter>')
-    expect(loginRequest.body).toContain('<TerminalId Version="1.7.1">41742962</TerminalId>')
+    expect(loginRequest.headers['User-Agent']).toBe('DailyFin/1.8.2 (Android; unknownAndroidSDKbuiltforx86; Android 11)')
+    expect(loginRequest.body).toContain('<Parameter Id="AppVersion">1.8.2</Parameter>')
+    expect(loginRequest.body).toContain('<TerminalId Version="1.8.2">41742962</TerminalId>')
     await expect(fetchBalance('request-secret-sid', {
       productType: 'MS',
       cardNumber: '518597******1111',
@@ -150,6 +150,21 @@ describe('request logging', () => {
     expect(error).toBeInstanceOf(Error)
     expect(error).not.toBeInstanceOf(ZPAPIError)
     expect(error.message).toBe('BGPB rejected device-token authorization')
+  })
+
+  it('reports an unsupported DailyFin version separately from device-token rejection', async () => {
+    // Bank response from the reported 2026-12-11 sync, reduced to the error envelope.
+    fetchMock.postOnce('https://mobapp-frontend.bgpb.by/sou2/xml_online.admin', {
+      body: '<BS_Response><Error Count="2">' +
+        '<ErrorLine Idx="1">Установленная версия мобильного приложения больше не поддерживается. Для корректной работы</ErrorLine>' +
+        '<ErrorLine Idx="2"> необходимо обновить приложение.</ErrorLine>' +
+        '</Error></BS_Response>'
+    })
+
+    const result = loginDeviceToken('123456', '654321')
+    await expect(result).rejects.toBeInstanceOf(Error)
+    await expect(result).rejects.not.toBeInstanceOf(ZPAPIError)
+    await expect(result).rejects.toThrow('BGPB rejected DailyFin app version 1.8.2 as unsupported')
   })
 
   // [model] An existing unrelated authorization response must not be called a PIN rejection.
