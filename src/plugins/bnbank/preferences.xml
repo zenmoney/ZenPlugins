@@ -43,4 +43,11 @@
         negativeButtonText="Отмена"
         summary="|startDate|{@s}"
     />
+    <CheckBoxPreference
+        key="includeCashbackHistory"
+        checked="true"
+        title="Загружать историю кешбэка"
+        summaryOn="Загружать начисления и списания по бонусному счёту «Взаимно»"
+        summaryOff="Загружать начисления и списания по бонусному счёту «Взаимно»"
+    />
 </PreferenceScreen>
