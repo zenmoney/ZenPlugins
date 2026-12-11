@@ -21,6 +21,7 @@ export async function fetchTransactions (session: MobileSession, fetchParams: Fe
     const response = await fetchHistoryPage(session, cursor)
     const entries = arrayAt(response, 'historyEntries')
     const lastPage = booleanAt(response, 'isLastPage')
+    let reachedFromDate = false
     for (const entry of entries) {
       const id = stringAt(entry, 'id')
       assert(!seen.has(id) || isEqual(seen.get(id), entry), 'Conflicting ZEN.COM history pages', { id })
@@ -28,8 +29,11 @@ export async function fetchTransactions (session: MobileSession, fetchParams: Fe
       seen.set(id, entry)
       const date = dateAt(entry, 'transaction.createdAt')
       if (date >= fromDate && (toDate == null || date <= toDate)) result.push(entry)
+      if (date < fromDate) reachedFromDate = true
     }
-    if (lastPage) break
+    // History is returned newest first, so once a page reaches entries older than
+    // fromDate the remaining pages cannot contain anything in the requested interval.
+    if (lastPage || reachedFromDate) break
     assert(entries.length > 0, 'Empty nonterminal ZEN.COM history page')
     cursor = stringAt(entries[entries.length - 1], 'id')
     assert(!cursors.has(cursor), 'ZEN.COM history cursor did not advance', { cursor })
