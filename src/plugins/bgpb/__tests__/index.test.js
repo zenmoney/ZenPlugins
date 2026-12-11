@@ -17,6 +17,7 @@ const mockHashAccountLogin = jest.fn()
 const mockOpenDeviceState = jest.fn()
 const mockSealDeviceState = jest.fn()
 const mockValidateDevicePin = jest.fn()
+const mockConvertAccount = jest.fn()
 
 jest.mock('../api', () => ({
   activateDeviceToken: mockActivateDeviceToken,
@@ -43,6 +44,11 @@ jest.mock('../deviceOtp', () => ({
   openDeviceState: mockOpenDeviceState,
   sealDeviceState: mockSealDeviceState,
   validateDevicePin: mockValidateDevicePin
+}))
+
+jest.mock('../converters', () => ({
+  ...jest.requireActual('../converters'),
+  convertAccount: mockConvertAccount
 }))
 
 const { scrape } = require('../index')
@@ -160,6 +166,43 @@ describe('statement source selection', () => {
       type: 'deposit',
       transactionsAccId: null
     }, true)).toBe(false)
+  })
+
+  // [model] Recent history starts during the statement and its failure waits for both sources.
+  it('[model] overlaps history requests and preserves a recent history failure', async () => {
+    pluginStorage['deviceOtp/v1'] = SEALED_ENVELOPE
+    pluginStorage['deviceOtp/pin/v1'] = ACTIVE_PIN_DATA
+    mockOpenDeviceState.mockReturnValue(DEVICE_STATE)
+    mockFetchAccounts.mockResolvedValueOnce([{}])
+    mockConvertAccount.mockReturnValueOnce({
+      productType: 'DEPOSIT',
+      transactionsAccId: 'statement',
+      conditionsAccId: 'conditions'
+    })
+
+    let startStatement
+    let finishStatement
+    const statementStarted = new Promise(resolve => { startStatement = resolve })
+    const pendingStatement = new Promise(resolve => { finishStatement = resolve })
+    mockFetchFullTransactions.mockImplementationOnce(() => {
+      startStatement()
+      return pendingStatement
+    })
+
+    const failure = new Error('Model recent history failure')
+    mockFetchLastTransactions.mockRejectedValueOnce(failure)
+    const onSettled = jest.fn()
+    const result = scrapeWithoutAccounts().then(onSettled, onSettled)
+    await statementStarted
+    try {
+      await new Promise(resolve => setImmediate(resolve))
+      expect(mockFetchLastTransactions).toHaveBeenCalledTimes(1)
+      expect(onSettled).not.toHaveBeenCalled()
+    } finally {
+      finishStatement([])
+      await result
+    }
+    expect(onSettled).toHaveBeenCalledWith(failure)
   })
 
   // These clock models verify refresh and bounded waits without assuming bank OTP acceptance rules.

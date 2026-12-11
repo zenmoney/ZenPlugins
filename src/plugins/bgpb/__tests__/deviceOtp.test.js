@@ -1,4 +1,5 @@
-import { createCipheriv, createHash, createHmac, pbkdf2Sync } from 'crypto'
+import { createCipheriv, createHash, createHmac, pbkdf2Sync, webcrypto } from 'crypto'
+import { InvalidPreferencesError } from '../../../errors'
 import {
   buildActivationDescriptor,
   createDeviceState,
@@ -111,7 +112,10 @@ describe('BGPB device OTP', () => {
   })
 
   // [model] Persisted keys and token envelopes remain compatible with the original v1 algorithm.
-  it('[model] encrypts, authenticates and restores the existing v1 token format', () => {
+  it.each([
+    ['Web Crypto', webcrypto],
+    ['JavaScript fallback', undefined]
+  ])('[model] encrypts, authenticates and restores v1 tokens with %s', async (_implementation, runtimeCrypto) => {
     const state = createDeviceState({
       login: 'user',
       deviceNo: '123456',
@@ -126,9 +130,21 @@ describe('BGPB device OTP', () => {
     const mac = createHmac('sha256', keys.subarray(32)).update(`1|${salt}|${iv}|${ciphertext}`).digest('hex')
     const existingEnvelope = { version: 1, salt, iv, ciphertext, mac }
 
-    expect(sealDeviceState(state, PIN, { saltHex: salt, ivHex: iv })).toEqual(existingEnvelope)
-    expect(openDeviceState(existingEnvelope, PIN)).toEqual(state)
-    expect(() => openDeviceState(existingEnvelope, '401582')).toThrow('PIN токена BGPB не подходит')
+    const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+    Object.defineProperty(globalThis, 'crypto', { value: runtimeCrypto, configurable: true })
+    try {
+      await expect(sealDeviceState(state, PIN, { saltHex: salt, ivHex: iv })).resolves.toEqual(existingEnvelope)
+      await expect(openDeviceState(existingEnvelope, PIN)).resolves.toEqual(state)
+      const wrongPin = openDeviceState(existingEnvelope, '401582')
+      await expect(wrongPin).rejects.toBeInstanceOf(InvalidPreferencesError)
+      await expect(wrongPin).rejects.toMatchObject({ message: 'PIN токена BGPB не подходит к сохраненной активации' })
+    } finally {
+      if (originalCrypto) {
+        Object.defineProperty(globalThis, 'crypto', originalCrypto)
+      } else {
+        Reflect.deleteProperty(globalThis, 'crypto')
+      }
+    }
   })
 
   it('rejects malformed or weak PIN values before using token material', () => {

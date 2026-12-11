@@ -39,8 +39,8 @@ export async function scrape ({ preferences, fromDate, toDate }) {
   const session = await initializeDeviceSession(preferences)
   const token = session.sid
 
-  let accounts = await allAccounts(token)
-  if (accounts.length === 0) {
+  const loadedAccounts = await allAccounts(token)
+  if (loadedAccounts.length === 0) {
     // если активация первый раз, но карточки все еще не выпущены
     return {
       accounts: [],
@@ -49,7 +49,7 @@ export async function scrape ({ preferences, fromDate, toDate }) {
   }
 
   const transactionsStatement = []
-  accounts = await Promise.all(accounts.map(async account => {
+  const statementAccounts = Promise.all(loadedAccounts.map(async account => {
     if (shouldFetchFullStatement(account, session.deviceBound)) {
       const mails = await fetchFullTransactions(token, account, fromDate, toDate, session.getDeviceAuthorization)
       const { overdraft, transactions } = parseTransactionsAndOverdraft(mails, account)
@@ -64,7 +64,18 @@ export async function scrape ({ preferences, fromDate, toDate }) {
     return account
   }))
 
-  const transactionsLast = (await fetchLastTransactions(token, accounts, fromDate, toDate))
+  const [statements, recent] = await Promise.allSettled([
+    statementAccounts,
+    fetchLastTransactions(token, loadedAccounts, fromDate, toDate)
+  ])
+  if (statements.status === 'rejected') {
+    throw statements.reason
+  }
+  if (recent.status === 'rejected') {
+    throw recent.reason
+  }
+  const accounts = statements.value
+  const transactionsLast = recent.value
     .map(transaction => convertLastTransaction(transaction, accounts))
     .filter(function (op) {
       if (op === null) {
@@ -142,7 +153,7 @@ async function initializeDeviceSession (preferences) {
       }
       let storedState
       try {
-        storedState = openDeviceState(storedEnvelope, candidate)
+        storedState = await openDeviceState(storedEnvelope, candidate)
       } catch (error) {
         if (error instanceof InvalidPreferencesError) {
           continue
@@ -210,7 +221,7 @@ async function initializeDeviceSession (preferences) {
       otpKey: descriptor.otpKey,
       identity
     })
-    ZenMoney.setData(DEVICE_TOKEN_DATA_KEY, sealDeviceState(state, pin))
+    ZenMoney.setData(DEVICE_TOKEN_DATA_KEY, await sealDeviceState(state, pin))
     ZenMoney.setData(DEVICE_PIN_DATA_KEY, {
       version: DEVICE_PIN_DATA_VERSION,
       active: { accountHash: expectedAccountHash, pin },
