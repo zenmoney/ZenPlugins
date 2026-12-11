@@ -1,5 +1,6 @@
 import { convertReceipt } from '../converters'
 import source1 from './convertReceipt-01.html'
+import source2 from './convertReceipt-02.html'
 
 // Complete public receipt captured 2026-11-05 from logs/receipts.csv row 1483.
 // The adjacent fixture preserves the entire observed provider response.
@@ -270,6 +271,47 @@ test('preserves all 16 rounded source lines and their included taxes', () => {
       {
         method: 'card',
         amount: '9930'
+      }
+    ]
+  })
+})
+
+// Complete HTTP response (request 0) from zenmoney_plugin_log_2026-12-09-07-51-36.log.
+// Buyer details and receipt lookup identifiers were replaced throughout the response.
+test('converts the numeric total and the Kaspi Gold payment on the delivery receipt', () => {
+  expect(convertReceipt(source2)).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: {
+      date: '2026-12-08',
+      time: '12:09:22.673000'
+    },
+    totalAmount: '11826',
+    merchant: {
+      name: 'ТОО "DELIVE"',
+      address: 'г. Алматы, Сатпаева, 90',
+      identifiers: [
+        {
+          value: '241140001776',
+          countryCode: 'KZ',
+          scheme: 'BIN'
+        }
+      ]
+    },
+    items: [
+      {
+        name: 'Доставка',
+        quantity: '1',
+        unitPrice: '11826',
+        totalAmount: '11826',
+        unit: 'шт.'
+      }
+    ],
+    payments: [
+      {
+        method: 'cashless',
+        amount: '11826'
       }
     ]
   })
