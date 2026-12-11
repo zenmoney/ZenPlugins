@@ -268,7 +268,7 @@ export async function fetchAllCards (auth: Auth): Promise<CardListResponse[]> {
   return response.body
 }
 
-export async function fetchCardBalance (cardID: string, cardType: string, auth: Auth): Promise<CardBalanceResponse> {
+export async function fetchCardBalances (cardID: string, cardType: string, auth: Auth): Promise<CardBalanceResponse[]> {
   const response = await fetchApi('DataService.svc/GetPrimaryCardBalance', {
     method: 'POST',
     headers: {
@@ -295,8 +295,8 @@ export async function fetchCardBalance (cardID: string, cardType: string, auth: 
     }
   }) as FetchResponse & { body: CardBalanceResponse[] }
 
-  assert(isArray(response.body) && response.body.length === 1, 'cant get card balance', response)
-  return response.body[0]
+  assert(isArray(response.body), 'cant get card balance', response)
+  return response.body
 }
 
 export async function fetchCardTransactions (cardID: string, cardType: string, auth: Auth, fromDate: Date, toDate: Date): Promise<CardTransactionResponse[]> {
