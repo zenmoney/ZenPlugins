@@ -1,7 +1,7 @@
 import type { Receipt, ReceiptItem, ReceiptMerchant, ReceiptDateTime, ReceiptPayment, ReceiptAdjustment } from '../../types/receiptFetcher'
 import _ from 'lodash'
 import cheerio from 'cheerio'
-import { decimal, subtract } from '../../common/decimal'
+import { decimal, divideExact, subtract } from '../../common/decimal'
 import { assertReceipt, fiscalDate, optional, text } from '../../common/receiptFetcher/receipt'
 
 export function convertReceipt (receiptHtml: unknown, code: string): Receipt {
@@ -42,10 +42,38 @@ export function convertReceipt (receiptHtml: unknown, code: string): Receipt {
   let payments: ReceiptPayment[] | undefined
   const itemsHtml = ticket.find('.ticket_body > ol').children()
   _.times(itemsHtml.length, (i) => {
-    const rounding = $(itemsHtml[i]).children('div').contents().first().text().trim().match(/^(Коррекция округления \(наценка\)|ROUND \(Жеңілдік \/скидка\))\s+([\d\s.]+)$/)
+    const details = $(itemsHtml[i]).children('div')
+    const label = details.contents().first().text().trim()
+    const rounding = label.match(/^(Коррекция округления \(наценка\)|ROUND \(Жеңілдік \/скидка\))\s+([\d\s.]+)$/)
     if (rounding !== null) {
       const amount = parseReceiptFloat(rounding[2])
       adjustments.push({ kind: 'rounding', name: rounding[1], amount: rounding[1].startsWith('ROUND') ? subtract('0', amount) : amount })
+      return
+    }
+    const taxMatch = details.children('div').text().trim().match(/^(ҚҚС қоса алғанда \/ в т\.ч НДС)\(([\d.]+)%\):\s*([\d\s.]+)$/)
+    const tax: ReceiptAdjustment | undefined = taxMatch === null
+      ? undefined
+      : {
+          kind: 'tax', name: taxMatch[1], percent: decimal(taxMatch[2]), amount: parseReceiptFloat(taxMatch[3])
+        }
+    const discount = label.match(/^(.+?)\s+\((Жеңілдік \/скидка)\)\s+([\d\s.]+)$/)
+    if (discount !== null) {
+      const matches = items.filter(item => item.name === discount[1])
+      assert(matches.length === 1, 'Expected one item for the named receipt discount', { itemIndex: i })
+      const item = matches[0]
+      const amount = parseReceiptFloat(discount[3])
+      item.originalTotalAmount ??= item.totalAmount
+      item.originalUnitPrice ??= item.unitPrice
+      item.totalAmount = subtract(item.totalAmount, amount)
+      delete item.unitPrice
+      Object.assign(item, optional('unitPrice', divideExact(item.totalAmount, item.quantity)))
+      if (tax !== undefined) {
+        const originalTax = item.adjustments?.find(entry => entry.kind === 'tax' && entry.percent === tax.percent)
+        assert(originalTax !== undefined, 'Missing item VAT for the discount')
+        originalTax.amount = subtract(originalTax.amount, tax.amount)
+      }
+      item.adjustments ??= []
+      item.adjustments.push({ kind: 'discount', name: discount[2], amount: subtract('0', amount) })
       return
     }
     const name = $(itemsHtml[i]).children().first().text().trim()
@@ -53,9 +81,17 @@ export function convertReceipt (receiptHtml: unknown, code: string): Receipt {
     const info = infoNode != null
       ? $(infoNode).text().trim()
       : ''
-    const infoMatch = info.match(/^([\s\d.]+)\s*x\s*([\d.]+)[^=]*=\s*([\s\d.]+)/)
+    const infoMatch = info.match(/^([\s\d.]+)\s*x\s*([\d.]+)\s*([^=]*)=\s*([\s\d.]+)/)
     assert(infoMatch !== null, 'Invalid receipt item amounts', { itemIndex: i })
-    items.push({ name, totalAmount: parseReceiptFloat(infoMatch[3]), unitPrice: parseReceiptFloat(infoMatch[1]), quantity: parseReceiptFloat(infoMatch[2]) })
+    const unit = infoMatch[3].trim()
+    items.push({
+      name,
+      totalAmount: parseReceiptFloat(infoMatch[4]),
+      unitPrice: parseReceiptFloat(infoMatch[1]),
+      quantity: parseReceiptFloat(infoMatch[2]),
+      ...(['шт', 'кг'].includes(unit) ? { unit } : {}),
+      ...(tax === undefined ? {} : { adjustments: [tax] })
+    })
   })
   if (cardSum != null) payments = [{ method: 'card', amount: cardSum }]
   if ((bin.length > 0)) {

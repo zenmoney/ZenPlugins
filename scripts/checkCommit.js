@@ -1,5 +1,5 @@
 const { execSync } = require('child_process')
-const { existsSync } = require('fs')
+const { discoverPlugins } = require('./pathResolvers')
 
 function getChangedFiles () {
   const output = execSync('git diff --name-only HEAD~1 HEAD').toString().trim()
@@ -35,12 +35,14 @@ function checkCommitRules () {
 
   console.log('Plugins in commit:', commitPlugins.join(', '))
   const checkedPlugins = new Set()
+  const plugins = discoverPlugins()
+  const directories = new Map(plugins.map(({ family, name }) => [`src/${family}/${name}`, name]))
   let isCoreChanged = false
 
   const errors = []
   for (const file of changedFiles) {
-    if (file.startsWith('src/plugins/')) {
-      const pluginName = file.split('/')[2]
+    const pluginName = directories.get(file.split('/').slice(0, 3).join('/'))
+    if (pluginName) {
       if (!checkedPlugins.has(pluginName)) {
         checkedPlugins.add(pluginName)
       } else {
@@ -62,18 +64,17 @@ function checkCommitRules () {
     }
   }
 
-  if (isCoreCommitted && !changedFiles.some(file => !file.startsWith('src/plugins/'))) {
+  if (isCoreCommitted && !isCoreChanged) {
     errors.push('Error: commit mentions changes outside of plugins, but no changes outside of plugins found.')
   }
 
   for (const commitPlugin of commitPlugins) {
-    const exists = existsSync(`src/plugins/${commitPlugin}`)
-    if (!exists) {
-      errors.push(`Error: commit mentions plugin [${commitPlugin}], but no such plugin found in src/plugins/`)
+    if (!plugins.some(plugin => plugin.name === commitPlugin)) {
+      errors.push(`Error: commit mentions unknown plugin [${commitPlugin}]`)
       continue
     }
 
-    if (!changedFiles.some(file => file.startsWith(`src/plugins/${commitPlugin}`))) {
+    if (!checkedPlugins.has(commitPlugin)) {
       errors.push(`Error: commit mentions plugin [${commitPlugin}], but no changes in this plugin found.`)
     }
   }

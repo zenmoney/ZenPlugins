@@ -1,14 +1,12 @@
-import { ScrapeFunc } from '../../types/zenmoney'
+import { createStatementScraper } from '../../common/statementScraper'
+import { parseDocument } from '../../documentParsers/pdf-text'
+import { parseStatements } from '../../statementParsers/statement-simbank-kg'
+import { manifest } from '../../statementParsers/statement-simbank-kg/ZenmoneyManifest'
 
-import { Preferences } from './models'
-import { mergeStatements } from './converters'
-import { parseSimbankStatementFromFiles, pickStatementDocuments } from './api'
-
-export const scrape: ScrapeFunc<Preferences> = async () => {
-  const blobs = await pickStatementDocuments()
-  const statements = await parseSimbankStatementFromFiles(blobs)
-
-  // Manual file import: emit the whole picked statement(s) — no fromDate window,
-  // no first-run gate. The user picks the file once and gets exactly what is in it.
-  return mergeStatements(statements)
-}
+export const scrape = createStatementScraper({
+  manifest,
+  parseDocument,
+  parseStatements,
+  emptySelection: 'Выберите PDF-выписку Simbank. Получить её можно в приложении Simbank в настройках карты, в разделе «Выписка по карте».',
+  unrecognizedFile: 'Похоже, это не выписка Simbank'
+})

@@ -7,6 +7,14 @@ function accountIban (card) {
   return /^BY\d{2}[A-Z0-9]{24}$/.test(iban) ? iban : null
 }
 
+// A Prior IBAN ends with the account currency code, e.g. 933 for BYN. ZenMoney keeps only the
+// last four syncID characters, so with the code they differ by a single contract digit and
+// different accounts in one ZenMoney profile collide.
+function accountSyncId (card, iban) {
+  const currencyCode = String(card.currCode).padStart(3, '0')
+  return iban.endsWith(currencyCode) ? iban.slice(0, -currencyCode.length) : iban
+}
+
 function groupOwnCards (allCards) {
   const ownCards = allCards.filter(card => card.status?.respCode !== -9999)
   return Object.values(_.groupBy(ownCards, ({ clientObject: card }) =>
@@ -41,7 +49,7 @@ export function convertCard (card, details) {
     id: card.clientObject.id.toString(),
     title: card.clientObject.customSynonym || card.clientObject.defaultSynonym,
     type: 'ccard',
-    syncID: [card.clientObject.cardMaskedNumber.slice(-4), ...(iban ? [iban] : [])],
+    syncID: [card.clientObject.cardMaskedNumber.slice(-4), ...(iban ? [accountSyncId(card.clientObject, iban)] : [])],
     instrument: card.clientObject.currIso,
     balance: Number(subtract(card.balance.available, creditLimit)),
     ...creditLimit && { creditLimit }

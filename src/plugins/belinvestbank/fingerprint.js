@@ -3,7 +3,7 @@ import { encodeUtf8ToBase64 } from './base64'
 // Device profiles, fingerprint generation, and mobileSdkData emulation
 // for Belinvestbank mobile API anti-fraud requirements
 
-const APP_VERSION = '2.26.0'
+const APP_VERSION = '2.27.0'
 
 // Popular Android device profiles for fingerprint randomization
 const DEVICE_PROFILES = [

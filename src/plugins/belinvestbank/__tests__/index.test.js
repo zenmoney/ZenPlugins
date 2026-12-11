@@ -77,13 +77,48 @@ describe('scrape', () => {
     expect(result.accounts).toHaveLength(1)
     expect(dataApi.currentData.sessionCookies).toBe('PHPSESSID=rotatedibanksession;')
   })
+
+  it('should reuse the card list and load a 15-day history in one request', async () => {
+    mockZenMoney({ sessionCookies: 'PHPSESSID=savedsession;' })
+    mockFetchAccounts()
+    // The December 2026 app log advertises maxPeriodDays=90 for this endpoint.
+    mockFetchTransactions({ dateFrom: '19.12.2025' })
+    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    try {
+      const { accounts, transactions } = await scrape({
+        preferences: { login: '123456789', password: 'pass' },
+        fromDate: new Date(2025, 11, 19),
+        toDate: new Date(2026, 0, 2)
+      })
+
+      expect(accounts).toHaveLength(1)
+      expect(transactions).toHaveLength(1)
+      const requests = debug.mock.calls.filter(([kind]) => kind === 'request').map(([, request]) => request)
+      expect(requests.map(({ body }) => [body.section, body.method])).toEqual([
+        ['cards', 'index'],
+        ['cards', 'history']
+      ])
+      expect(requests[0].headers.Cookie).toMatch(/^<string\[\d+\]>$/)
+      expect(requests[0].headers['zp-cookie']).toMatch(/^<string\[\d+\]>$/)
+      expect(requests[1].body).toMatchObject({ dateFrom: '19.12.2025', dateTo: '02.01.2026' })
+
+      const [cards, history] = debug.mock.calls.filter(([kind]) => kind === 'response').map(([, response]) => response.body.values)
+      expect(cards.cards[0]).toMatchObject({ id: '30848200', cardSuffix: '1111', currency: 'BYN' })
+      expect(cards.cards[0]).not.toHaveProperty('cardHolder')
+      expect(cards).not.toHaveProperty('clientPhone')
+      expect(history.history).toHaveLength(1)
+      expect(history).not.toHaveProperty('currentCard')
+    } finally {
+      debug.mockRestore()
+    }
+  })
 })
 
 function mockExpiredSavedSession () {
   fetchMock.once({
     method: 'POST',
     matcher: (url, { body, headers }) => url === 'https://ibank.belinvestbank.by/app_api' &&
-      body.includes('section=payments') &&
+      body.includes('section=cards') &&
       body.includes('method=index') &&
       headers.Cookie === 'PHPSESSID=expiredsession;',
     response: {
@@ -157,10 +192,11 @@ function mockAuthCallback ({ withCookie = true } = {}) {
 }
 
 function mockFetchAccounts () {
+  // The Belinvestbank 2.27.0 cards/index response includes clientPhone beside cards.
   fetchMock.once({
     method: 'POST',
     matcher: (url, { body }) => url === 'https://ibank.belinvestbank.by/app_api' &&
-      body.includes('section=payments') && body.includes('method=index'),
+      body.includes('section=cards') && body.includes('method=index'),
     response: {
       status: 200,
       body: {
@@ -169,76 +205,25 @@ function mockFetchAccounts () {
           cards: [
             {
               balance: '1 213.84',
-              blocking: '',
-              blockingCode: '',
-              blockingText: '',
-              cardClass: 'type-logo_belcaed-maestro',
-              cardClassColor: '_type_blue',
               cardHolder: 'VASILIY PYPKIN',
-              cardImage: '/core/assets/redesign3/images/cardsLogo/belcard_mini2.svg',
-              cardName: '',
-              cardsKey: 30848200,
-              commonId: 'ownBankCards_30848200',
-              corporative: 0,
               currency: 'BYN',
-              expdate: 1711832400,
               finalName: 'Безымянная',
-              fixedBalance: 99.9,
               id: '30848200',
-              international: 0,
-              internet: 1,
-              isBelcard: 0,
               isCredit: 0,
-              isCurrent: true,
-              isDBO: 0,
-              isGroupPackage: '0',
-              isProlongable: 0,
-              isReplaceable: 1,
-              isSendPinAllowed: 1,
-              isVirtual: '0',
               num: '**** 1111',
-              packageName: '',
               availableAmt: '1 213.84',
               overdraftAmt: '0',
-              freeAmt: '1 213.84',
-              pimpText: '',
-              status3D: 0,
-              statusLimits: 0,
-              statusPimp: 0,
-              subTitle: '',
-              type: 'БЕЛКАРТ-Maestro',
-              widgetContent: []
+              freeAmt: '1 213.84'
             }
           ],
-          chooseHistoryPeriod: null,
-          coursesType: 'cards',
-          currencyCourses: [],
-          currentCard: {
-            balance: ' 99,90 BYN',
-            cardImage: '/core/assets/redesign3/images/cardsLogo/belcard_mini2.svg',
-            cardName: '',
-            cardNum: '**** 1111',
-            clearBalance: 99.9,
-            currency: 'BYN',
-            type: 'БЕЛКАРТ-Maestro'
-          },
-          currentCourses: [],
-          enableCorp: '1',
-          enableSimple: '1',
-          eripArr: [],
-          infMsg: {},
-          paymentsTree: [],
-          showMenuBlock: true,
-          siteArea: 'physicist',
-          type: 'PAYMENT',
-          _appName: 'simple'
+          clientPhone: '+375 00 000-00-00'
         }
       }
     }
   })
 }
 
-function mockFetchTransactions () {
+function mockFetchTransactions ({ dateFrom = '27.12.2025' } = {}) {
   fetchMock.once({
     method: 'POST',
     matcher: (url, { body }) => url === 'https://ibank.belinvestbank.by/app_api' &&
@@ -314,7 +299,7 @@ function mockFetchTransactions () {
             currency: 'BYN',
             type: 'БЕЛКАРТ-Maestro'
           },
-          dateFrom: '27.12.2025',
+          dateFrom,
           dateTo: '02.01.2026',
           emailSubscribed: false,
           enableCorp: '1',

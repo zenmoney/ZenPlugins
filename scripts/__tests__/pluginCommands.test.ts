@@ -3,7 +3,7 @@ import os from 'os'
 import path from 'path'
 
 interface Selection {
-  family: 'plugins' | 'receiptFetchers'
+  family: 'plugins' | 'receiptFetchers' | 'documentParsers' | 'statementParsers'
   name: string
   directory: string
 }
@@ -66,6 +66,27 @@ test('[model] lint and test arguments expand exact plugin names without parsing 
     '--testNamePattern=bank-only', '--', path.join(root, 'src/receiptFetchers/receipt-ru') + '/'
   ])
   expect(expandPluginArguments(['src/receiptFetchers/receipt-ru', 'bank.*', '--listTests'], root)).toEqual(['src/receiptFetchers/receipt-ru', 'bank.*', '--listTests'])
+})
+
+// A bank's scrape plugin and its statement parser have independent, literal CLI names.
+test('[model] adding a statement parser preserves the original bank selector', () => {
+  const directory = path.join(root, 'src/statementParsers/statement-bank-only')
+  fs.mkdirSync(directory, { recursive: true })
+  fs.writeFileSync(path.join(directory, 'ZenmoneyManifest.ts'), '')
+  expect(resolvePluginSelection('bank-only', root)?.family).toBe('plugins')
+  expect(resolvePluginSelection('statement-bank-only', root)).toEqual({ name: 'statement-bank-only', family: 'statementParsers', directory })
+  fs.rmSync(path.join(root, 'src/plugins/bank-only'), { recursive: true })
+  expect(resolvePluginSelection('bank-only', root)).toBeNull()
+})
+
+test.each([
+  ['statementParsers', 'example-kz', 'ZenmoneyManifest.ts'],
+  ['plugins', 'statement-example-kz', 'ZenmoneyManifest.xml']
+])('[model] discovery rejects the wrong prefix for %s/%s', (family, name, file) => {
+  const directory = path.join(root, 'src', family, name)
+  fs.mkdirSync(directory, { recursive: true })
+  fs.writeFileSync(path.join(directory, file), '')
+  expect(() => discoverPlugins(root)).toThrow('statement- prefix')
 })
 
 // Build dispatch uses the same webpack configuration for every plugin family.

@@ -3,6 +3,7 @@ import source1 from './convertReceipt-01.json'
 import source2 from './convertReceipt-02.json'
 import source3 from './convertReceipt-03.json'
 import source4 from './convertReceipt-04.json'
+import wrappedTotal from './convertReceipt-05.json'
 
 // Complete public /api/tickets response 0 in report 233398, WOFD build 5.
 test('keeps item taxes after GTIN and NTIN rows and reads the repeated address once', () => {
@@ -401,5 +402,44 @@ test('converts the complete observed receipt 3', () => {
         amount: '2995'
       }
     ]
+  })
+})
+
+// Complete public /api/tickets response in report 249703, WOFD build 6.
+test('reads the total on the following print row and the repeated district address', () => {
+  const items = [
+    ['<A> КУКУРУЗА BONDUELLE 340ГР', '2', '688', '1376', '189.79'],
+    ['<A> ГОРОШЕК ЗЕЛ BONDUELLE 400ГР', '2', '688', '1376', '189.79'],
+    ['ХЛЕБ БЕЗДРОЖЖЕВОЙ"ТРАПЕЗА"ПОДОВЫЙ 1КГ ПЕКАРНЯ', '0.4', '1800', '720', '99.31'],
+    ['ХЛЕБ Б/Д ФРУКТОВО-ОРЕХОВЫЙ 1КГ ПЕКАРНЯ', '0.216', '2660', '575', '79.31'],
+    ['<A> ФИЛЕ БЕДРА КУРИНОГО В ПОДЛОЖКЕ ОХЛАЖД 1КГ КУС ВКУС', '1.21', '2295', '2777', '383.03'],
+    ['ОГУРЦЫ МИРИНДА 1КГ', '0.55', '1437', '790', '108.97'],
+    ['СВЕКЛА 1КГ', '0.814', '244', '199', '27.45'],
+    ['<A> ОГУРЦЫ МАРИНОВ ПО-ДИЖОНСКИ 720МЛ BONDUELLE СТЕК', '1', '1490', '1490', '205.52'],
+    ['ЛИСТЬЯ САЛАТА 1КГ NORMAN', '0.272', '1250', '340', '46.9'],
+    ['ГРУША УЗБЕКИСТАН 1КГ', '1.402', '513', '719', '99.17'],
+    ['МАНТЫ АКНАР 900ГР КАРАГАНДИНСКИЕ', '1', '2563', '2563', '353.52'],
+    ['<A> КОЛБАСА ТЕЛЯЧЬЯ В/С 500ГР КМК', '1', '1011', '1011', '139.45'],
+    ['МАЙОНЕЗ 3 ЖЕЛАНИЯ 67% 190ГР ПРОВАНСАЛЬ ЕФК С Д ОЗ', '1', '462', '462', '63.72'],
+    ['МАНДАРИН МЕДОВЫЙ 1КГ', '0.864', '860', '743', '102.48'],
+    ['ВИНОГРАД 1КГ МЕРС КРУПНЫЙ', '1.014', '1011', '1025', '141.38'],
+    ['ПОЛОТЕНЦЕ БУМ PAPIA 4ШТ 3СЛ', '1', '1130', '1130', '155.86'],
+    ['ПАКЕТЫ NORMAN 1ШТ', '3', '10', '30', '4.14']
+  ]
+  expect(convertReceipt(wrappedTotal)).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: { date: '2026-12-04', time: '10:52:44' },
+    totalAmount: '17326',
+    merchant: {
+      name: 'ТОО "WESTEN-2023"',
+      identifiers: [{ value: '231240028402', countryCode: 'KZ', scheme: 'BIN' }],
+      address: 'район им.Казыбек би, Карагандинская область, г.Караганда, р.а. им.Казыбек би, ул. Новогородская,  ст-е 1'
+    },
+    items: items.map(([name, quantity, unitPrice, totalAmount, tax]) => ({
+      name, quantity, unit: 'Дана/Штука', unitPrice, totalAmount, adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: tax }]
+    })),
+    payments: [{ method: 'card', amount: '17326' }]
   })
 })

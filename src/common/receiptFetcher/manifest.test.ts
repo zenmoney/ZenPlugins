@@ -36,6 +36,7 @@ test.each([
   { ...manifest, countryCodes: null },
   { ...manifest, countryCodes: new Array<string>(1) },
   { ...manifest, id: 'receiptFetcher-example-ru' },
+  { ...manifest, id: 'statement-example-ru' },
   { ...manifest, build: 42 },
   { ...manifest, version: '1.0.0' },
   { ...manifest, capabilities: { fetchReceipts: {} } },

@@ -374,6 +374,15 @@ test('[model] XML builds discover optional settings and remove stale artifacts w
   }
 })
 
+// A legacy XML ID can differ from its source directory and still occupy a catalog ID.
+test('[model] a scrape manifest cannot publish a reserved statement parser ID', async () => {
+  const directory = path.join(temporary, 'fixture-bank')
+  fs.mkdirSync(directory)
+  fs.writeFileSync(path.join(directory, 'ZenmoneyManifest.xml'), '<provider><id>statement-example-kz</id></provider>')
+  fs.writeFileSync(path.join(directory, 'index.js'), 'export function main () {}')
+  await expect(build(directory, 'xml')).rejects.toThrow('statement- prefix is reserved')
+})
+
 test.each(['version', 'build', 'modular', 'files'])('[model] XML source manifests reject generated field %s', async field => {
   const directory = path.join(temporary, 'fixture-bank')
   fs.mkdirSync(directory)

@@ -1,7 +1,7 @@
 import { TemporaryError, InvalidLoginOrPasswordError } from '../../errors'
 import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { generateRandomString } from '../../common/utils'
-import { getOptString } from '../../types/get'
+import get, { getOptBoolean, getOptNumber, getOptString } from '../../types/get'
 import {
   AuthInitiateResponse,
   InitiateAddBindedDeviceResponse,
@@ -46,7 +46,19 @@ async function fetchGraphQL (session: Session, body: object, language: LanguageT
     body,
     sanitizeRequestLog: { headers: { Authorization: true } }
   }
-  return await fetchApi(graphqlPath, fetchOptions)
+  const response = await fetchApi(graphqlPath, fetchOptions)
+  const errorName = getOptString(response.body, 'error_name')
+  const retryAfter = getOptNumber(response.body, 'retry_after')
+  if (response.status === 504 && errorName === 'origin_gateway_timeout' && getOptBoolean(response.body, 'retryable') === true &&
+      retryAfter !== undefined && Number.isSafeInteger(retryAfter) && retryAfter > 0) {
+    throw new TemporaryError(`Credo Bank took too long to respond. Retry in at least ${retryAfter} seconds.`)
+  }
+  const data = get(response.body, 'data')
+  const errors = get(response.body, 'errors')
+  console.assert(response.status === 200 && data != null && typeof data === 'object' && !Array.isArray(data) &&
+    (errors === undefined || (Array.isArray(errors) && errors.length === 0)),
+  'Unexpected Credo GraphQL response', { status: response.status, errorName })
+  return response
 }
 
 export async function fetchAllAccounts (session: Session): Promise<CredoAccount[]> {

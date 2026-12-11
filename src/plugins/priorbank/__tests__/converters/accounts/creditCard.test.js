@@ -453,7 +453,7 @@ describe('convertAccounts', () => {
               smsNotifyText: 'Только бесплатные SMS',
               savings: 0,
               orderValue: 2,
-              iban: 'BY45PJCB30140000000000000001',
+              iban: 'BY45PJCB30141110081070518933',
               bic: 'PJCBBY2X',
               contractNumberReplenishment: '1110081070518',
               contractNumberRedemption: '',
@@ -570,7 +570,7 @@ describe('convertAccounts', () => {
               smsNotifyText: 'Только бесплатные SMS',
               savings: 0,
               orderValue: 9,
-              iban: 'BY45PJCB30140000000000000001',
+              iban: 'BY45PJCB30141110081070518933',
               bic: 'PJCBBY2X',
               contractNumberReplenishment: '1110081070518',
               contractNumberRedemption: '',
@@ -722,7 +722,7 @@ describe('convertAccounts', () => {
               type: 'ccard',
               title: 'Danik',
               instrument: 'BYN',
-              syncID: ['2447', '9211', 'BY45PJCB30140000000000000001'],
+              syncID: ['2447', '9211', 'BY45PJCB30141110081070518'],
               balance: 1133.19
             }
         }

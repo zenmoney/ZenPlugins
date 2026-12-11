@@ -25,17 +25,21 @@ export function convertReceipt (source: unknown): Receipt {
     if (values.length === 0 || (attribute === 'type' && get(values[0], attribute) === undefined)) return undefined
     return text(field(values[0], attribute))
   }
-  const amount = text(field(receiptData, 'amount')); const timestamp = text(field(receiptData, 'saleDate'))
-  assert(amount !== undefined && timestamp !== undefined, 'Missing Kaspi total or timestamp')
+  const amount = field(receiptData, 'amount')
+  const totalAmount = decimal(typeof amount === 'string' ? amount.replace(/\s/g, '') : amount)
+  const timestamp = text(field(receiptData, 'saleDate'))
+  assert(timestamp !== undefined, 'Missing Kaspi timestamp')
   const tin = parameter('ИИН/БИН продавца')
   const tinType = parameter('ИИН/БИН продавца', 'type')
   const scheme = tinType === 'bin' ? 'BIN' : tinType === 'iin' ? 'IIN' : 'IIN/BIN'
+  const paymentLabel = parameter('Оплачено')
+  const paymentMethod = paymentLabel === 'Картой' ? 'card' : paymentLabel === 'с Kaspi Gold' ? 'cashless' : undefined
   const receipt: Receipt = {
     completeness: 'full',
     currency: 'KZT',
     operation: field(receiptData, 'cartHeader') === 'Продажа' ? 'sale' : 'unknown',
     issuedAt: localDateTime(timestamp.replace(' ', 'T')),
-    totalAmount: decimal(amount.replace(/\s/g, '')),
+    totalAmount,
     merchant: { ...optional('name', text(field(receiptData, 'title'))), ...optional('address', text(field(receiptData, 'address'))), ...(tin === undefined ? {} : { identifiers: [{ value: tin, countryCode: 'KZ', scheme }] }) },
     items: items.map((index: unknown) => {
       const item = dereference(index); const tax = field(item, 'nds_raw')
@@ -48,7 +52,7 @@ export function convertReceipt (source: unknown): Receipt {
         ...(tax == null ? {} : { adjustments: [{ kind: 'tax' as const, name: 'НДС', amount: decimal(field(tax, 'amount')), percent: decimal(field(tax, 'percent')) }] })
       }
     }),
-    ...(parameter('Оплачено') === 'Картой' ? { payments: [{ method: 'card' as const, amount: decimal(amount.replace(/\s/g, '')) }] } : {})
+    ...(paymentMethod === undefined ? {} : { payments: [{ method: paymentMethod, amount: totalAmount }] })
   }
   // Keep rounded source line amounts (e.g. 99 * 0.77 -> 76), without rebalancing.
   assertReceipt(receipt)

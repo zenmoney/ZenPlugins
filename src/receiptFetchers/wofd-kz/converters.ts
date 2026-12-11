@@ -14,8 +14,8 @@ export function convertReceipt (source: unknown): Receipt {
   const end = lines.findIndex((line, i) => i > start && /^-+$/.test(line))
   const tinIndex = lines.findIndex(line => /^БСН\/БИН \d+$/.test(line))
   const date = lines.join('\n').match(/УАҚЫТЫ\/ВРЕМЯ: (\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2}:\d{2})/)
-  const total = lines.find(line => line.startsWith('БАРЛЫҒЫ/ИТОГО:'))?.split(':')[1]
-  assert(start > 0 && end > start && tinIndex > 0 && date !== null && total !== undefined && total.includes('₸'), 'Incomplete WOFD receipt')
+  const total = lines.slice(end + 1).join('\n').match(/^БАРЛЫҒЫ\/ИТОГО:[ \t]*\n?([^\n]+₸)$/m)
+  assert(start > 0 && end > start && tinIndex > 0 && date !== null && total !== null, 'Incomplete WOFD receipt')
   const items: ReceiptItem[] = []
   let names: string[] = []
   let item: ReceiptItem | undefined
@@ -67,16 +67,16 @@ export function convertReceipt (source: unknown): Receipt {
     names.push(line)
   }
   assert(names.length === 0 && roundingSign === undefined && taxSign === undefined, 'Incomplete WOFD item')
-  const addressStart = lines.findIndex((line, i) => i > end && line.startsWith('г.'))
+  const addressStart = lines.findIndex((line, i) => i > end && /^(?:г\.|район )/.test(line))
   const addressEnd = lines.findIndex((line, i) => i > addressStart && line.startsWith('ФДО:'))
   // Some tickets print the same complete address twice before the OFD details.
-  const address = addressStart < 0 ? undefined : lines.slice(addressStart, addressEnd).join(' ').replace(/^(г\..+) \1$/, '$1')
+  const address = addressStart < 0 || addressEnd < 0 ? undefined : lines.slice(addressStart, addressEnd).join(' ').replace(/^(.+) \1$/, '$1')
   const receipt: Receipt = {
     completeness: 'full',
     currency: 'KZT',
     operation: lines.includes('Сату/Продажа') ? 'sale' : 'unknown',
     issuedAt: { date: `${date[3]}-${date[2]}-${date[1]}`, time: date[4] },
-    totalAmount: number(total),
+    totalAmount: number(total[1]),
     merchant: { name: lines.slice(0, tinIndex).join(' '), identifiers: [{ value: lines[tinIndex].replace('БСН/БИН ', ''), countryCode: 'KZ', scheme: 'BIN' }], ...optional('address', address) },
     items,
     payments: lines.slice(end).filter(line => line.startsWith('Банк картасы/Банковская карта:')).map(line => ({ method: 'card', amount: number(line.split(':')[1]) }))

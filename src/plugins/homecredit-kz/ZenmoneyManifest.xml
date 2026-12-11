@@ -2,7 +2,7 @@
 <provider>
     <id>homecredit-kz</id>
     <company>15500</company>
-    <codeRequired>false</codeRequired>
+    <codeRequired>true</codeRequired>
     <api>public</api>
     <description>Импорт выписки по дебетовой карте Home Credit Bank (Kazakhstan) из PDF (личный кабинет).</description>
 </provider>

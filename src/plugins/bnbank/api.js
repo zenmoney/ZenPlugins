@@ -3,7 +3,7 @@ import { generateRandomString } from '../../common/utils'
 import { InvalidOtpCodeError, InvalidPreferencesError, TemporaryError } from '../../errors'
 
 const BASE_URL = 'https://bnb-mobile.bnb.by/'
-const APP_VERSION = '1.11.2'
+const APP_VERSION = '1.12.0'
 const PAGE_SIZE = 20
 const MAX_TRANSACTION_PAGES = 1000
 const DEVICE_KEY = 'device'
@@ -234,6 +234,9 @@ function throwApiError (response, url, context) {
   if (code === 'DEVICE_VERIFICATION_TIMEOUT') {
     throw new TemporaryError('Время подтверждения доверенного устройства истекло. Повторите синхронизацию и запросите новый SMS-код.')
   }
+  if (context === undefined) {
+    throw new Error(`Не удалось загрузить данные программы «Взаимно». HTTP ${response.status}`)
+  }
   throw new TemporaryError(`${context}. ${message}`)
 }
 
@@ -284,6 +287,23 @@ async function fetchApiJson (url, options, context) {
     throwApiError(response, url, context)
   }
   return response.body
+}
+
+export async function fetchLoyaltyAccount (accessToken) {
+  return fetchApiJson('user-loyalty/v2/accounts/user', { headers: authHeaders(accessToken) })
+}
+
+export async function fetchLoyaltyCategories (accessToken, bonusAccountId, programId) {
+  const query = `bonusAccountId=${encodeURIComponent(bonusAccountId)}&programId=${encodeURIComponent(programId)}`
+  return fetchApiJson(`user-loyalty/v1/categories?${query}`, { headers: authHeaders(accessToken) })
+}
+
+export async function fetchLoyaltyHistoryPage (accessToken, offset) {
+  return fetchApiJson('user-loyalty/v1/balance-history', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: { filter: {}, pagination: { limit: PAGE_SIZE, offset } }
+  })
 }
 
 function normalizePhone (value) {

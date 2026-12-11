@@ -71,7 +71,7 @@ export interface GetAccountTransactionsResponse {
   ValueDate: string
   TransactionType: string
   Details?: GetTransactionDetailsResponse
-  [others: string]: string | number | null | GetTransactionDetailsResponse | undefined
+  [others: string]: string | number | boolean | null | GetTransactionDetailsResponse | undefined
 }
 
 export interface GetTransactionDetailsResponse {
@@ -98,4 +98,59 @@ export interface GetTransactionDetailsResponse {
   s_Amount: number
   c_Amount_tx: number | null
   [others: string]: string | number | null
+}
+
+export interface CardListResponse {
+  CardID: string
+  CardType: string
+  CardTypeDescription: string
+  CardCategoryCode: string
+  CreditCardFlag: number
+  CardBalanceCurrency: string
+  CardBalance: number
+  UsedAmount: number | null
+  MaskedPan: string
+  PrimarySupplementary: string
+  StatusID: string
+  CardStatus: string
+  [others: string]: string | number | null
+}
+
+export interface CardBalanceResponse {
+  CardID: string
+  CardType: string
+  TypeDescription: string
+  ProductCodeCore: string
+  AccountNumber: string
+  CurrencyCode: string
+  MaskedPan: string
+  Balance: number
+  AvailableBalance: number
+  OverdraftAmount: number
+  [others: string]: string | number | null
+}
+
+export interface CardTransactionResponse {
+  TransactionID: string
+  CardID: string
+  Reference: string
+  TransactionType: string
+  Description: string
+  TransactionBeneficiary: string | null
+  ProcessedDate: string
+  ValueDate: string
+  CurrencyCode: string
+  DebitAmount: number
+  CreditAmount: number
+  OriginalCurrencyCode: string | null
+  OriginalCurrencyAmount: number | null
+  InstallmentCount: number | null
+  InstallmentOrderNumber: string | null
+  [others: string]: string | number | null
+}
+
+export interface CreditCard {
+  account: RaiffAccount
+  cardID: string
+  cardType: string
 }

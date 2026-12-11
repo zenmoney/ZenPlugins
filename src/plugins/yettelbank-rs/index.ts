@@ -1,20 +1,13 @@
-import { ScrapeFunc } from '../../types/zenmoney'
-import { convertAccounts, convertTransactions } from './converters'
-import { parseStatementsFromFiles, pickStatementDocuments } from './api'
-import { Preferences } from './models'
+import { createStatementScraper } from '../../common/statementScraper'
+import { parseDocument } from '../../documentParsers/pdf-text'
+import { parseStatements } from '../../statementParsers/statement-yettelbank-rs'
+import { manifest } from '../../statementParsers/statement-yettelbank-rs/ZenmoneyManifest'
 
-export const scrape: ScrapeFunc<Preferences> = async () => {
-  ZenMoney.locale = 'sr'
-
-  const blobs = await pickStatementDocuments()
-  const statements = await parseStatementsFromFiles(blobs)
-
-  const accounts = convertAccounts(statements)
-  const skippedIds = new Set(accounts.filter(account => ZenMoney.isAccountSkipped(account.id)).map(account => account.id))
-  // A transfer touching an included account stays; only operations of skipped accounts alone are dropped.
-  const transactions = convertTransactions(statements).filter(transaction => {
-    const ids = transaction.movements.flatMap(movement => 'id' in movement.account ? [movement.account.id] : [])
-    return !(ids.length > 0 && ids.every(id => skippedIds.has(id)))
-  })
-  return { accounts, transactions }
-}
+export const scrape = createStatementScraper({
+  manifest,
+  parseDocument,
+  parseStatements,
+  locale: 'sr',
+  emptySelection: 'Izaberite jedan ili više PDF izvoda Yettel Bank',
+  unrecognizedFile: 'Izabrani fajl nije izvod Yettel Bank'
+})

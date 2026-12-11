@@ -119,7 +119,7 @@ EeavOtbXPVE=
           deviceId: device.id,
           isResident: isResident !== 'false'
         },
-    sanitizeRequestLog: { body: { personId: true } }
+    sanitizeRequestLog: { body: { personId: true, documentNum: true, issueDate: true } }
   })
   if (response.status === 400 || response.status === 401) {
     throw new InvalidPreferencesError('Неверный номер паспорта. Повторите подключение синхронизации.')
@@ -143,7 +143,7 @@ EeavOtbXPVE=
       deviceId: device.id,
       approve: true
     },
-    sanitizeRequestLog: { body: { login: true, password: true } }
+    sanitizeRequestLog: { body: { sms: true, login: true, password: true } }
   })
   if (response.status === 400) {
     throw new InvalidOtpCodeError()

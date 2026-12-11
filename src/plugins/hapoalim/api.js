@@ -1150,10 +1150,14 @@ async function fetchMainAccountDetails (auth, mainAccount, accountId) {
     auth
   )
 
-  ensure(response.body && typeof response.body === 'object' && !Array.isArray(response.body), 'unexpected balance response', response)
-  mainAccount.details = {
-    ...response.body,
-    currentAccountCreditFrame: response.body?.currentAccountCreditFrame ?? null
+  if (response.status === 204) {
+    mainAccount.details = { currentBalance: null, currentAccountCreditFrame: null }
+  } else {
+    ensure(response.body && typeof response.body === 'object' && !Array.isArray(response.body), 'unexpected balance response', response)
+    mainAccount.details = {
+      ...response.body,
+      currentAccountCreditFrame: response.body.currentAccountCreditFrame ?? null
+    }
   }
   mainAccount.structType = 'checking'
   return [mainAccount]

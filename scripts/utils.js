@@ -4,6 +4,7 @@ const fs = require('fs')
 const path = require('path')
 const cheerio = require('cheerio')
 const { parse: parseCookieString, splitCookiesString } = require('set-cookie-parser')
+const { hasStatementParserPrefix } = require('../src/common/pluginManifest.ts')
 
 const convertManifestXmlToJs = (xml) => {
   const $ = cheerio.load(xml, {
@@ -39,6 +40,9 @@ const dedentDescription = (text) => {
 
 const prepareScrapeManifest = (source, directory) => {
   const manifest = convertManifestXmlToJs(source)
+  if (hasStatementParserPrefix(manifest.id?.trim() ?? '')) {
+    throw new Error('The statement- prefix is reserved for statement parsers')
+  }
   for (const field of ['version', 'build', 'modular', 'files']) {
     if (Object.hasOwn(manifest, field)) throw new Error(`Source manifest must not declare ${field}`)
   }

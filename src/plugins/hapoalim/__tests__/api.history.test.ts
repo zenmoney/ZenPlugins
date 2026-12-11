@@ -122,6 +122,21 @@ describe('[model] Hapoalim history completeness', () => {
     expect(respondJson).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the identified checking account when the bank returns no balance details', async () => {
+    // Report 248431, build 128: balanceAndCreditLimit returned HTTP 204 with no body.
+    // The surrounding inventory is a model of two independently identified accounts.
+    respondJson.mockImplementation(async url => {
+      const parsed = new URL(url)
+      if (parsed.pathname.endsWith('/general/accounts')) return response([1001, 1002].map(accountNumber => ({ bankNumber: 12, branchNumber: 702, accountNumber })))
+      if (parsed.pathname.includes('balanceAndCreditLimit') && parsed.searchParams.get('accountId') === '12-702-1001') return response({ currentBalance: 10, currentAccountCreditFrame: 0 })
+      return { status: 204, headers: {}, body: undefined }
+    })
+    expect(await fetchAccounts(auth())).toEqual([
+      { bankNumber: 12, branchNumber: 702, accountNumber: 1001, structType: 'checking', details: { currentBalance: 10, currentAccountCreditFrame: 0 } },
+      { bankNumber: 12, branchNumber: 702, accountNumber: 1002, structType: 'checking', details: { currentBalance: null, currentAccountCreditFrame: null } }
+    ])
+  })
+
   it.each([null, [], 'unexpected body'])('rejects a malformed checking balance envelope before loading further products: %j', async body => {
     respondJson.mockResolvedValueOnce(response([{ bankNumber: 12, branchNumber: 702, accountNumber: 1001 }]))
       .mockResolvedValueOnce(response(body))

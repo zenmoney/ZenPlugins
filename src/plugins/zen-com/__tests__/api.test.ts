@@ -48,6 +48,21 @@ describe('ZEN.COM mobile pagination [model]', () => {
     expect(await fetchTransactions(session, plan, date)).toEqual(rows.filter(row => dateAt(row, 'transaction.createdAt') >= date))
   })
 
+  it('stops paging once a page reaches entries older than fromDate', async () => {
+    history()
+    const pageRows = arrayAt(page1, 'historyEntries')
+    const fromDate = new Date(dateAt(pageRows[pageRows.length - 1], 'transaction.createdAt').getTime() + 1000)
+    expect(await fetchTransactions(session, plan, fromDate)).toEqual(rows.filter(row => dateAt(row, 'transaction.createdAt') >= fromDate))
+    expect(arrayAt(fetchMock.calls(), 'matched')).toHaveLength(1)
+  })
+
+  it('still reads the next page when the whole page is inside the interval', async () => {
+    history()
+    const fromDate = dateAt(arrayAt(page2, 'historyEntries')[0], 'transaction.createdAt')
+    expect(await fetchTransactions(session, plan, fromDate)).toEqual(rows.filter(row => dateAt(row, 'transaction.createdAt') >= fromDate))
+    expect(arrayAt(fetchMock.calls(), 'matched').length).toBeGreaterThanOrEqual(2)
+  })
+
   it('rejects a repeated nonterminal cursor', async () => {
     fetchMock.get(`${base}/history-entries`, JSON.stringify(page1))
     fetchMock.get(`${base}/history-entries?lastHistoryEntryId=${stringAt(arrayAt(page1, 'historyEntries')[19], 'id')}`, JSON.stringify(page1))

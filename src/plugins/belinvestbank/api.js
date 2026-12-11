@@ -1,4 +1,4 @@
-import { defaultsDeep, flatMap } from 'lodash'
+import { defaultsDeep, flatMap, pick } from 'lodash'
 import { stringify } from 'querystring'
 import { createDateIntervals as commonCreateDateIntervals } from '../../common/dateUtils'
 import { fetchJson } from '../../common/network'
@@ -8,7 +8,8 @@ import { APP_VERSION, BANK_CERT, getOrCreateDeviceFingerprint, mobileHeaders } f
 const LOGIN_API = 'https://login.belinvestbank.by/app_api'
 const IBANK_API = 'https://ibank.belinvestbank.by/app_api'
 const MOBILE_API = 'https://ibank.belinvestbank.by/simple/mobile-api/v1'
-const dataUrl = IBANK_API
+// cards/history advertises this limit as values.maxPeriodDays.
+const HISTORY_PERIOD_DAYS = 90
 
 function extractPhpSessionId (response) {
   if (!response.headers) return null
@@ -41,7 +42,7 @@ function buildMobileApiOptions (fp, options) {
     {
       headers: mobileHeaders(fp, options?.headers?.Cookie),
       sanitizeRequestLog: {
-        headers: { Cookie: true },
+        headers: { Cookie: true, 'zp-cookie': true },
         body: { password: true }
       },
       sanitizeResponseLog: { headers: { 'set-cookie': true } },
@@ -67,6 +68,36 @@ async function fetchApiJson (url, options, predicate = () => true, error = (mess
   }
 
   return response
+}
+
+function logAccountList (body) {
+  if (!body?.values || body.status !== 'OK') return body
+
+  const { cards } = body.values
+  return {
+    ...body,
+    values: {
+      cards: Array.isArray(cards)
+        ? cards.map(card => ({
+          ...pick(card, ['id', 'msCardId', 'finalName', 'currency', 'balance', 'freeAmt', 'availableAmt', 'overdraftAmt', 'isCredit', 'isOverdraft']),
+          cardSuffix: typeof card?.num === 'string' ? card.num.slice(-4) : undefined
+        }))
+        : cards
+    }
+  }
+}
+
+function logHistory (body) {
+  if (!body?.values || body.status !== 'OK') return body
+
+  const { cards } = body.values
+  return {
+    ...body,
+    values: {
+      ...pick(body.values, ['cardId', 'dateFrom', 'dateTo', 'maxPeriodDays', 'history', 'summaryData']),
+      cards: Array.isArray(cards) ? cards.map(card => pick(card, ['msCardId'])) : cards
+    }
+  }
 }
 
 function validateResponse (response, predicate, error) {
@@ -119,7 +150,7 @@ async function tryBindDevice (fp, sessionCookies) {
   }
 }
 
-export async function login (login, password) {
+export async function loginAndFetchAccounts (login, password) {
   if (ZenMoney.trustCertificates) {
     ZenMoney.trustCertificates([BANK_CERT])
   }
@@ -130,25 +161,23 @@ export async function login (login, password) {
   // Try reusing saved session
   const savedCookies = ZenMoney.getData('sessionCookies', null)
   if (savedCookies) {
+    let response
     try {
-      const testRes = await fetchJson(dataUrl, buildMobileApiOptions(fp, {
-        method: 'POST',
-        headers: { Cookie: savedCookies },
-        body: {
-          section: 'payments',
-          method: 'index'
-        }
-      }))
-      recoveredIbankSessionId = extractPhpSessionId(testRes)
-      if (testRes.body.status === 'OK') return savedCookies
-    } catch (e) {
-      ZenMoney.setData('sessionCookies', null)
+      response = await requestAccounts(fp, savedCookies)
+    } catch (_error) {
+      // Reauthenticate when the saved session cannot be reused.
+    }
+    if (response) {
+      recoveredIbankSessionId = extractPhpSessionId(response)
+      if (response.ok && response.body?.status === 'OK') {
+        return { sessionCookies: savedCookies, cards: readCards(response) }
+      }
     }
     ZenMoney.setData('sessionCookies', null)
   }
 
   // Step 1: Pre-login to ibank — establish PHPSESSID
-  const preLoginRes = await fetchApiJson(dataUrl, {
+  const preLoginRes = await fetchApiJson(IBANK_API, {
     method: 'POST',
     body: {
       section: 'info',
@@ -264,7 +293,7 @@ export async function login (login, password) {
   let ibankCookies = `PHPSESSID=${ibankSessionId};`
   if (authTokenStr) ibankCookies += ' ' + authTokenStr
 
-  const authCallbackRes = await fetchApiJson(dataUrl, {
+  const authCallbackRes = await fetchApiJson(IBANK_API, {
     method: 'POST',
     headers: { Cookie: ibankCookies },
     body: {
@@ -285,20 +314,27 @@ export async function login (login, password) {
     await tryBindDevice(fp, sessionCookies)
   }
 
-  return sessionCookies
+  return { sessionCookies, cards: readCards(await requestAccounts(fp, sessionCookies)) }
 }
 
-export async function fetchAccounts (sessionCookies) {
-  const accounts = (await fetchApiJson(dataUrl, {
+async function requestAccounts (fp, sessionCookies) {
+  return await fetchJson(IBANK_API, buildMobileApiOptions(fp, {
     method: 'POST',
     headers: { Cookie: sessionCookies },
     body: {
-      section: 'payments',
+      section: 'cards',
       method: 'index'
-    }
-  }, response => response.ok && response.body?.status === 'OK',
-  () => { throw new InvalidPreferencesError('bad request') }))
-  return accounts.body.values.cards
+    },
+    sanitizeResponseLog: { body: logAccountList }
+  }))
+}
+
+function readCards (response) {
+  const cards = response.body?.values?.cards
+  if (!response.ok || response.body?.status !== 'OK' || !Array.isArray(cards)) {
+    throw new Error('Unexpected Belinvestbank card list response')
+  }
+  return cards
 }
 
 function formatDate (date) {
@@ -321,12 +357,11 @@ function getEndOfDay (date) {
 export function createDateIntervals (fromDate, toDate) {
   const firstDay = getStartOfDay(fromDate)
   const lastDay = getEndOfDay(toDate)
-  const intervalDays = 10
   const gapMs = 1
   return commonCreateDateIntervals({
     fromDate: firstDay,
     toDate: lastDay,
-    addIntervalToDate: date => getEndOfDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + intervalDays - 1)),
+    addIntervalToDate: date => getEndOfDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + HISTORY_PERIOD_DAYS - 1)),
     gapMs
   })
 }
@@ -339,21 +374,29 @@ export async function fetchTransactions (sessionCookies, account, fromDate, toDa
   let summaryData = null
   let msCardId = null
   for (const [dateFrom, dateTo] of dates) {
-    const response = await fetchApiJson(dataUrl, {
+    const startDate = formatDate(dateFrom)
+    const endDate = formatDate(dateTo)
+    const response = await fetchApiJson(IBANK_API, {
       method: 'POST',
       headers: { Cookie: sessionCookies },
       body: {
         section: 'cards',
         method: 'history',
         cardId: account.id,
-        dateFrom: formatDate(dateFrom),
-        dateTo: formatDate(dateTo)
-      }
-    }, () => true, () => null).catch(() => null)
-    const history = response?.body?.values?.history
-    if (response?.body?.values?.summaryData) summaryData = response.body.values.summaryData
+        dateFrom: startDate,
+        dateTo: endDate
+      },
+      sanitizeResponseLog: { body: logHistory }
+    }, response => response.ok && response.body?.status === 'OK' && response.body.values,
+    () => { throw new Error('Unexpected Belinvestbank card history response') })
+    const values = response.body.values
+    if ((values.dateFrom != null && values.dateFrom !== startDate) || (values.dateTo != null && values.dateTo !== endDate)) {
+      throw new Error('Belinvestbank returned card history for a different date range')
+    }
+    const { history } = values
+    if (values.summaryData) summaryData = values.summaryData
     if (!msCardId) {
-      const cards = response?.body?.values?.cards
+      const { cards } = values
       if (cards && cards.length > 0 && cards[0].msCardId) msCardId = cards[0].msCardId
     }
     if (history) operations.push(...flatMap(history, op => op))

@@ -2,6 +2,6 @@
 <provider>
     <id>fortebank</id>
     <company>15473</company>
-    <codeRequired>false</codeRequired>
+    <codeRequired>true</codeRequired>
     <description></description>
 </provider>
