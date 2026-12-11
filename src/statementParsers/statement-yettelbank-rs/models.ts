@@ -1,7 +1,3 @@
-export interface Preferences {
-  startDate: string
-}
-
 export type ParsedStatementAccountKind = 'current' | 'savings' | 'termDeposit'
 
 export interface ParsedTermDeposit {
