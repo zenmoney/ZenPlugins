@@ -1,16 +1,15 @@
-import { fetchAccounts, fetchCardBalance, fetchTransactions, login } from './api'
+import { fetchCardBalance, fetchTransactions, loginAndFetchAccounts } from './api'
 import { convertAccount, convertTransaction, patchAccountFromSummary } from './converters'
 
 export async function scrape ({ preferences, fromDate, toDate }) {
-  const token = await login(preferences.login, preferences.password)
-  const accounts = (await fetchAccounts(token))
-    .map(convertAccount)
+  const { sessionCookies, cards } = await loginAndFetchAccounts(preferences.login, preferences.password)
+  const accounts = cards.map(convertAccount)
 
   const transactions = []
   for (const account of accounts) {
-    const { history: apiTransactions, summaryData, msCardId } = await fetchTransactions(token, account, fromDate, toDate)
+    const { history: apiTransactions, summaryData, msCardId } = await fetchTransactions(sessionCookies, account, fromDate, toDate)
     if (msCardId) {
-      const realTimeBalance = await fetchCardBalance(token, msCardId)
+      const realTimeBalance = await fetchCardBalance(sessionCookies, msCardId)
       if (realTimeBalance !== null) {
         const parsedBalance = parseFloat(realTimeBalance)
         const overdraftAmt = parseFloat(summaryData?.overdraftSum || 0) || 0

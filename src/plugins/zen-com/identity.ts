@@ -11,7 +11,7 @@ export async function completeMobileIdentity (deviceId: string, step: MobileStep
   const requirements = await fetchMobileIdentityRequirements(deviceId, session)
   assert(requirements.method === 'FACE_REAUTH' && requirements.status === 'ACTIVE', 'Unsupported ZEN.COM identity verification requirements', requirements)
   const attempt = await createMobileFaceAttempt(deviceId, session)
-  await presentFaceVerification(attempt.token, false)
+  await presentFaceVerification(attempt, false)
   await notifyMobileFaceAttempt(deviceId, session, attempt.id)
   for (let poll = 0; poll < 12; poll++) {
     const state = await fetchMobileIdentityRequirements(deviceId, session)

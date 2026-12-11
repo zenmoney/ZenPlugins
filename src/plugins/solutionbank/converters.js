@@ -15,31 +15,44 @@ const CARD_SERVICE_FEE_POSTED_NAME = 'АБОНЕНТСКАЯ ПЛАТА'
 const md5 = new MD5()
 
 export function convertAccount (json) {
-  const card = json.cards[0]
-  const cardLast4 = card.cardNumberMasked.slice(-4)
-  const retailCardId = card.retailCardId ? String(card.retailCardId) : null
-  const account = {
-    id: retailCardId ? `${json.cardAccountNumber}-${retailCardId}` : card.cardHash,
+  const common = {
     type: 'card',
-    instrument: codeToCurrencyLookup[card.currency || json.currency],
-    instrumentCode: card.currency || json.currency,
-    balance: parseAmount(json.balance),
-    syncID: [retailCardId, cardLast4].filter(Boolean),
     productType: json.productName,
-    cardHash: card.cardHash,
-    cardLast4,
     internalAccountId: json.internalAccountId,
     cardAccountNumber: json.cardAccountNumber,
     bankCode: json.bankCode,
     accountType: json.accountType,
     rkcCode: json.rkcCode
   }
-
-  if (!account.title) {
-    account.title = json.productName + '*' + cardLast4
+  const card = json.cards?.[0]
+  if (!card) {
+    const syncID = [...new Set([json.ibanNum, json.accountNumber, json.cardAccountNumber].filter(Boolean))]
+    console.assert(json.internalAccountId && syncID.length && codeToCurrencyLookup[json.currency] &&
+      Number.isFinite(json.availableAmount), 'Incomplete SolutionBank card account overview')
+    return {
+      ...common,
+      id: json.internalAccountId,
+      title: json.productName,
+      instrument: codeToCurrencyLookup[json.currency],
+      instrumentCode: json.currency,
+      balance: json.availableAmount,
+      syncID
+    }
   }
 
-  return account
+  const cardLast4 = card.cardNumberMasked.slice(-4)
+  const retailCardId = card.retailCardId ? String(card.retailCardId) : null
+  return {
+    ...common,
+    id: retailCardId ? `${json.cardAccountNumber}-${retailCardId}` : card.cardHash,
+    title: json.productName + '*' + cardLast4,
+    instrument: codeToCurrencyLookup[card.currency || json.currency],
+    instrumentCode: card.currency || json.currency,
+    balance: parseAmount(json.balance),
+    syncID: [retailCardId, cardLast4].filter(Boolean),
+    cardHash: card.cardHash,
+    cardLast4
+  }
 }
 
 function parseAmount (value) {

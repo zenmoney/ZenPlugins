@@ -1,7 +1,13 @@
 import fetchMock from 'fetch-mock'
-import { fetchAccounts, fetchTransactions, generateDeviceID, login } from '../api'
+import MockDate from 'mockdate'
+import { fetchAccounts, fetchLoyaltyHistoryPage, fetchTransactions, generateDeviceID, login } from '../api'
+import { loadLoyalty } from '../loyalty'
+import { readCategoryScope } from '../loyalty-scope'
 import { makePluginDataApi } from '../../../ZPAPI.pluginData'
 import { InvalidOtpCodeError, InvalidPreferencesError, TemporaryError } from '../../../errors'
+import { assertCashbackPayload } from '../../../common/cashback/validate'
+import iskraProducts from './converters/iskra-products-164442.json'
+import iskraCategories from './converters/iskra-loyalty-categories-2026-12-07.json'
 
 const BASE_URL = 'https://bnb-mobile.bnb.by/'
 
@@ -10,6 +16,103 @@ describe('Iskra API', () => {
 
   it('generates the UUID format used by the Iskra app', () => {
     expect(generateDeviceID()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+
+  it('[model] reports an unexpected loyalty history HTTP failure in Russian', async () => {
+    // A transport failure is reportable and must not be interpreted as empty history.
+    global.ZenMoney = {
+      device: { manufacturer: 'Zenmoney', model: 'Sync' },
+      ...makePluginDataApi({}).methods
+    }
+    const url = `${BASE_URL}user-loyalty/v1/balance-history`
+    fetchMock.once(url, { status: 500, body: {} }, { method: 'POST' })
+
+    const failure = await fetchLoyaltyHistoryPage('token', 20).catch(error => error)
+
+    expect(failure.constructor).toBe(Error)
+    expect(failure.message).toBe('Не удалось загрузить данные программы «Взаимно». HTTP 500')
+    expect(JSON.parse(fetchMock.lastCall(url)[1].body)).toEqual({ filter: {}, pagination: { limit: 20, offset: 20 } })
+  })
+
+  it('exports only selected December rules and keeps the bonus balance with history disabled', async () => {
+    const accountId = '00000000-0000-4000-8000-000000000001'
+    global.ZenMoney = {
+      device: { manufacturer: 'Zenmoney', model: 'Sync' },
+      ...makePluginDataApi({}).methods
+    }
+    fetchMock.once(`${BASE_URL}user-loyalty/v2/accounts/user`, {
+      status: 200,
+      // Browser harness, 2026-12-07. Retain the account fields used to resolve eligibility, period and balance.
+      body: {
+        id: accountId,
+        status: 'ACTIVE',
+        balance: { integerPart: 0, fractionalPart: 0, sign: 'PLUS', amount: 0 },
+        monthCategories: [{ month: 12, programId: 3, isSelectedBasic: true, isSelectedAdditional: true }]
+      }
+    })
+    const categoriesUrl = `${BASE_URL}user-loyalty/v1/categories?bonusAccountId=${accountId}&programId=3`
+    // Browser harness, 2026-12-07, complete response from GET /user-loyalty/v1/categories.
+    fetchMock.once(categoriesUrl, { status: 200, body: iskraCategories })
+    MockDate.set('2026-12-07T12:00:00+03:00')
+    try {
+      const cards = iskraProducts[0].records[0].cards
+      const result = await loadLoyalty('token', cards, ['612'], false, new Date('2026-12-01T00:00:00+03:00'))
+      assertCashbackPayload(result.cashbacks)
+      expect(result).toEqual({
+        account: {
+          id: `bnb:loyalty:${accountId}`,
+          type: 'checking',
+          title: 'Кешбэк «Взаимно»',
+          instrument: 'BYN',
+          syncIds: [`bnb:loyalty:${accountId}`],
+          balance: 0
+        },
+        transactions: [],
+        cashbacks: {
+          schemaVersion: 1,
+          cashbacks: [{
+            externalId: '2026-12-01:3:20',
+            content: {
+              type: 'structured',
+              title: 'Все покупки*',
+              description: 'Кешбэки начисляются за оплаты, которые не относятся к другим выбранным категориям. Не учитываются операции с MCC-кодами 4814, 4829, 4900, 6012, 6028, 6050, 6051, 6211, 6531–6540, 7311, 7399, 7995, 8999, 9211, 9222, 9311, 9399, 9402.'
+            },
+            reward: { type: 'percent', value: '1', unit: 'PERCENT' },
+            period: { type: 'month', from: '2026-12-01', to: '2026-12-31' },
+            status: 'selected',
+            bindings: [{ type: 'account', externalId: '612' }],
+            scope: {
+              type: 'all_purchases',
+              exclude: [
+                { type: 'mcc', mcc: [4814, 4829, 4900, 6012, 6028, 6050, 6051, 6211, 6531, 6532, 6533, 6534, 6535, 6536, 6537, 6538, 6539, 6540, 7311, 7399, 7995, 8999, 9211, 9222, 9311, 9399, 9402] },
+                { type: 'text', text: 'ЕРИП' }
+              ]
+            }
+          }, {
+            externalId: '2026-12-01:3:12',
+            content: {
+              type: 'structured',
+              title: 'ЕРИП',
+              description: 'Кешбэки начисляются за платежи в ЕРИП: «Мобильная связь» — до 5 кешбэков в месяц; «Образование и развитие» и «Коммунальные платежи» — совокупно до 10 кешбэков в месяц.'
+            },
+            reward: { type: 'percent', value: '2', unit: 'PERCENT' },
+            period: { type: 'month', from: '2026-12-01', to: '2026-12-31' },
+            status: 'selected',
+            bindings: [{ type: 'account', externalId: '612' }],
+            scope: { type: 'category', category: { externalId: '12', title: 'ЕРИП' } }
+          }]
+        }
+      })
+      expect(fetchMock.calls(categoriesUrl)).toHaveLength(1)
+      expect(fetchMock.calls(`${BASE_URL}user-loyalty/v1/balance-history`)).toHaveLength(0)
+    } finally {
+      MockDate.reset()
+    }
+  })
+
+  it('parses the leading zero in an Iskra category MCC', () => {
+    const category = iskraCategories.conditions.find(condition => condition.id === '23')
+    expect(readCategoryScope(category.id, category.name, category.description)).toEqual({ type: 'mcc', mcc: [742, 5995] })
   })
 
   it('reuses a refresh token without requesting an SMS code', async () => {
@@ -68,7 +171,7 @@ describe('Iskra API', () => {
     })
     const [, refreshRequest] = fetchMock.lastCall(`${BASE_URL}user/v1/oauth/refresh`)
     expect(refreshRequest.headers).toMatchObject({
-      'user-agent': 'Android/GOOGLE/16/samsung/SM-S948B/1.11.2',
+      'user-agent': 'Android/GOOGLE/16/samsung/SM-S948B/1.12.0',
       'accept-language': 'RU'
     })
     expect(pluginData.saveDataRequested).toBe(true)

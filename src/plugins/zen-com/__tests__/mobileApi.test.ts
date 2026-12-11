@@ -9,6 +9,7 @@ import identityResponse from '../__fixtures__/mobile-identity-response.json'
 import identityInitializationResponse from '../__fixtures__/mobile-identity-initialization-response.json'
 import identityRequirementsResponse from '../__fixtures__/mobile-identity-requirements-response.json'
 import faceAttemptResponse from '../__fixtures__/mobile-face-attempt-response.json'
+import veriffAttemptResponse from '../__fixtures__/mobile-face-attempt-veriff-response.json'
 import faceRejectedResponse from '../__fixtures__/mobile-face-rejected-response.json'
 
 afterEach(() => { fetchMock.restore(); jest.restoreAllMocks() })
@@ -202,7 +203,9 @@ describe('ZEN.COM mobile transport [model requests, observed responses]', () => 
     const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
     fetchMock.post('https://api.zen.com/mobile/reauth/model-verification/init-attempt/v2', { status: 200, body: JSON.stringify(faceAttemptResponse) })
     await expect(createMobileFaceAttempt('model-device', { verificationId: 'model-verification', accessToken: 'model-access-token' })).resolves.toEqual({
-      id: '00000000-0000-4000-8000-000000000003', token: 'fixture-idenfy-face-token'
+      id: '00000000-0000-4000-8000-000000000003',
+      url: 'https://face.authentication.idenfy.com/?token=fixture-idenfy-face-token',
+      secret: 'fixture-idenfy-face-token'
     })
     expect(JSON.parse(String(fetchMock.lastOptions()?.body))).toEqual({ country: null })
     expect(fetchMock.lastOptions()?.headers).toEqual(expect.objectContaining({ 'Access-Token': 'model-access-token', 'Full-Reauth-Process-Flow': 'V2_USER_DATA_CONFIRMATION' }))
@@ -210,6 +213,20 @@ describe('ZEN.COM mobile transport [model requests, observed responses]', () => 
     expect(logs).not.toContain('fixture-idenfy-face-token')
     expect(logs).not.toContain('model-access-token')
     expect(logs).toContain('IVP_IDENFY')
+  })
+
+  it('opens the observed Veriff session page and masks its session token', async () => {
+    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    fetchMock.post('https://api.zen.com/mobile/reauth/model-verification/init-attempt/v2', { status: 200, body: JSON.stringify(veriffAttemptResponse) })
+    await expect(createMobileFaceAttempt('model-device', { verificationId: 'model-verification', accessToken: 'model-access-token' })).resolves.toEqual({
+      id: '00000000-0000-4000-8000-000000000004',
+      url: 'https://eu.veriff.com/v/fixture-veriff-session-token',
+      secret: 'fixture-veriff-session-token'
+    })
+    const logs = JSON.stringify(debug.mock.calls)
+    expect(logs).not.toContain('fixture-veriff-session-token')
+    expect(logs).toContain('IVP_VERIFF')
+    expect(logs).toContain('eu.veriff.com')
   })
 
   it('[model] preserves an unknown face provider in logs and the reportable error', async () => {

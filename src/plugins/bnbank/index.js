@@ -1,8 +1,10 @@
 import { adjustTransactions } from '../../common/transactionGroupHandler'
 import { fetchAccounts, fetchTransactions, login } from './api'
 import { convertCard, convertDeposit, convertCheckingAccount, convertTransaction } from './converters'
+import { loadLoyalty } from './loyalty'
 
 export async function scrape ({ preferences, fromDate, toDate }) {
+  ZenMoney.locale = 'ru'
   const token = await login(preferences)
   const accounts = (await fetchAccounts(token))
   const cards = accounts.cards
@@ -27,8 +29,12 @@ export async function scrape ({ preferences, fromDate, toDate }) {
   const transactions = (await fetchTransactions(token, accountsForTransactions, fromDate, toDate))
     .map(transaction => convertTransaction(transaction, preparedAccounts))
     .filter(transaction => transaction !== null)
+  const includeCashbackHistory = preferences.includeCashbackHistory !== false && preferences.includeCashbackHistory !== 'false'
+  const loyalty = await loadLoyalty(token, accounts.cards, cards.map(card => card.id), includeCashbackHistory, fromDate, toDate)
+  if (loyalty.account) preparedAccounts = preparedAccounts.concat(loyalty.account)
   return {
     accounts: preparedAccounts,
-    transactions: adjustTransactions({ transactions: transactions.sort((a, b) => a.date - b.date) })
+    transactions: adjustTransactions({ transactions: transactions.concat(loyalty.transactions).sort((a, b) => a.date - b.date) }),
+    ...(loyalty.cashbacks === undefined ? {} : { cashbacks: loyalty.cashbacks })
   }
 }

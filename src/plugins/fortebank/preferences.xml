@@ -7,6 +7,7 @@
         title="From what date to load transactions"
         defaultValue="2018-01-01"
         dialogTitle="From what date to load transactions"
+        dialogMessage="All transactions in the selected statements will be imported regardless of this date."
         positiveButtonText="OK"
         negativeButtonText="Cancel"
         summary="|startDate|{@s}"

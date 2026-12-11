@@ -8,24 +8,22 @@ function toDateRange (intervals) {
 }
 
 describe('createDateIntervals', () => {
-  it('should split date period by whole days without overlap', () => {
+  it('should split history at the 90-day limit without overlapping days', () => {
     expect(toDateRange(
-      createDateIntervals(new Date('2018-01-01T20:45+03:00'), new Date('2018-02-05T09:00+03:00'))
+      createDateIntervals(new Date(2026, 0, 1, 20, 45), new Date(2026, 6, 2, 9))
     )).toEqual([
-      [[2018, 0, 1, 0, 0, 0, 0], [2018, 0, 10, 23, 59, 59, 999]],
-      [[2018, 0, 11, 0, 0, 0, 0], [2018, 0, 20, 23, 59, 59, 999]],
-      [[2018, 0, 21, 0, 0, 0, 0], [2018, 0, 30, 23, 59, 59, 999]],
-      [[2018, 0, 31, 0, 0, 0, 0], [2018, 1, 5, 23, 59, 59, 999]]
+      [[2026, 0, 1, 0, 0, 0, 0], [2026, 2, 31, 23, 59, 59, 999]],
+      [[2026, 3, 1, 0, 0, 0, 0], [2026, 5, 29, 23, 59, 59, 999]],
+      [[2026, 5, 30, 0, 0, 0, 0], [2026, 6, 2, 23, 59, 59, 999]]
     ])
   })
 
   it('should not reuse the same formatted day for adjacent UTC-based intervals', () => {
     expect(toDateRange(
-      createDateIntervals(new Date('2026-01-01T00:00:00Z'), new Date('2026-01-25T00:00:00Z'))
+      createDateIntervals(new Date('2026-01-01T00:00:00Z'), new Date('2026-04-02T00:00:00Z'))
     )).toEqual([
-      [[2026, 0, 1, 0, 0, 0, 0], [2026, 0, 10, 23, 59, 59, 999]],
-      [[2026, 0, 11, 0, 0, 0, 0], [2026, 0, 20, 23, 59, 59, 999]],
-      [[2026, 0, 21, 0, 0, 0, 0], [2026, 0, 25, 23, 59, 59, 999]]
+      [[2026, 0, 1, 0, 0, 0, 0], [2026, 2, 31, 23, 59, 59, 999]],
+      [[2026, 3, 1, 0, 0, 0, 0], [2026, 3, 2, 23, 59, 59, 999]]
     ])
   })
 })

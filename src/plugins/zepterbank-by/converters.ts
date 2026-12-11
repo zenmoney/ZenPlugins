@@ -1,5 +1,6 @@
 import { Account, AccountType, Transaction } from '../../types/zenmoney'
 import md5 from 'crypto-js/md5'
+import codeToCurrency from '../../common/codeToCurrencyLookup'
 import {
   FetchCardAccount,
   FetchCurrentAccount,
@@ -166,13 +167,15 @@ export const convertCurrentAccount = (fetchAccount: FetchCurrentAccount): Accoun
 }
 
 export const convertCardTransaction = (fetchTransaction: FetchCardTransaction, account: Account): Transaction => {
-  const isInDifferentCurrency = fetchTransaction.currencyIso !== account.instrument
+  const currency = /^\d{3}$/.test(fetchTransaction.currencyIso) ? codeToCurrency[fetchTransaction.currencyIso] : fetchTransaction.currencyIso
+  assert(typeof currency === 'string' && /^[A-Z]{3}$/.test(currency), 'Invalid Zepter card transaction currency')
+  const isInDifferentCurrency = currency !== account.instrument
   const identityStage: TransactionIdentityStage = /\bPRE-PURCHASE\b/i.test(fetchTransaction.transacName) ? 'pending' : 'posted'
   const isDebit = fetchTransaction.transOperType === 'debit' || /\bPURCH COMPL\b/i.test(fetchTransaction.transacName)
   const amount = Number(`${isDebit ? '-' : ''}${fetchTransaction.amount}`)
   const merchantTitle = normalizeMerchantTitle(fetchTransaction.cardAcceptor)
   const mcc = parseMcc(fetchTransaction.transMcc)
-  const invoice = isInDifferentCurrency ? { sum: amount, instrument: fetchTransaction.currencyIso } : null
+  const invoice = isInDifferentCurrency ? { sum: amount, instrument: currency } : null
   const sum = isInDifferentCurrency ? null : amount
   const date = convertIsoDateStringToDate(fetchTransaction.effectiveDate)
   const movementId = buildMovementId({
@@ -255,7 +258,7 @@ export const convertStatementTransaction = (fetchTransaction: FetchStatementOper
           title: payee,
           mcc,
           country,
-          city,
+          city: /^https?:\/\//i.test(city) ? null : city,
           location: null
         }
       : null

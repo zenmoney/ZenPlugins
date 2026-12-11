@@ -137,7 +137,12 @@ function generatePluginConfig (production, server, pluginPaths, outputPath) {
           loader: resolveFromRoot('scripts/plugin-manifest-loader.js'),
           options: {
             emitManifest: production && !server,
-            ...pluginPaths.family === 'receiptFetchers' && { manifestParser: require.resolve('../src/common/receiptFetcher/manifest.ts') }
+            family: pluginPaths.family,
+            manifestParser: {
+              receiptFetchers: require.resolve('../src/common/receiptFetcher/manifest.ts'),
+              statementParsers: require.resolve('../src/statementParsers/manifest.ts'),
+              documentParsers: require.resolve('../src/documentParsers/manifest.ts')
+            }[pluginPaths.family]
           }
         },
         {

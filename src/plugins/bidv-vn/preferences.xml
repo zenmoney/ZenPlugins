@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen>
+    <EditTextPreference
+        key="login"
+        obligatory="true"
+        inputType="phone"
+        title="Số điện thoại"
+        dialogTitle="Số điện thoại đăng nhập BIDV SmartBanking"
+        positiveButtonText="OK"
+        negativeButtonText="Hủy"
+        summary="|login|{@s}"
+    />
+    <EditTextPreference
+        key="password"
+        obligatory="true"
+        inputType="textPassword"
+        title="Mật khẩu"
+        dialogTitle="Mật khẩu BIDV SmartBanking"
+        positiveButtonText="OK"
+        negativeButtonText="Hủy"
+        summary="||***********"
+    />
+    <EditTextPreference
+        key="startDate"
+        obligatory="true"
+        inputType="date"
+        title="Tải giao dịch từ ngày"
+        defaultValue="2026-01-01T00:00:00.000Z"
+        dialogTitle="Tải giao dịch từ ngày"
+        positiveButtonText="OK"
+        negativeButtonText="Hủy"
+        summary="|startDate|{@s}"
+    />
+</PreferenceScreen>

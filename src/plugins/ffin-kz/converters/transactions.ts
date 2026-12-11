@@ -331,7 +331,7 @@ export function convertPdfStatementTransaction (
   } else if (isInterestPayout) {
     comment = 'Выплата процентов по вкладу'
     merchant = null
-  } else if (isDepositContractTransfer) {
+  } else if (isDepositContractTransfer || isOwnAccountTransfer) {
     merchant = null
   } else if (merchantFullTitle !== null) {
     const loc = detectCityCountryLocation(merchantFullTitle)

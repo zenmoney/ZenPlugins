@@ -1,7 +1,9 @@
-import { ScrapeFunc, Transaction } from '../../types/zenmoney'
-import { fetchAllAccounts, fetchAccountTransactions, fetchAuthorization, fetchTransactionsInProgress } from './fetchApi'
-import { convertAccounts, convertTransactionInProgress, convertTransactions } from './converters'
-import { Auth, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
+import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
+import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
+import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard } from './converters'
+import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
+import { uniqBy } from 'lodash'
+import { adjustTransactions } from '../../common/transactionGroupHandler'
 
 export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
   toDate = toDate ?? new Date()
@@ -9,7 +11,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
 
   const fetchedAccounts = await fetchAllAccounts(auth)
   const accounts: RaiffAccount[] = convertAccounts(fetchedAccounts)
-  const transactions: Transaction[] = []
+  const transactions: ExtendedTransaction[] = []
 
   const uniqueAccountIds = fetchedAccounts
     .map(account => account.AccountNumber)
@@ -32,8 +34,29 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
 
   transactions.push(...convertTransactions(apiTransactions))
 
+  const cards = uniqBy(await fetchAllCards(auth), card => card.CardID)
+  const creditCards: CreditCard[] = []
+  for (const card of cards) {
+    const balances = await fetchCardBalances(card.CardID, card.CardType, auth)
+    if (isCreditCard(card)) {
+      assert(balances.length === 1, 'unexpected credit card balances count', balances.length)
+      creditCards.push(convertCreditCard(card, balances[0]))
+    } else {
+      addDebitCardSyncIds(accounts, balances)
+    }
+  }
+  const now = new Date()
+  for (const creditCard of creditCards) {
+    accounts.push(creditCard.account)
+    if (ZenMoney.isAccountSkipped(creditCard.account.id)) {
+      continue
+    }
+    const cardTransactions = await fetchCardTransactions(creditCard.cardID, creditCard.cardType, auth, fromDate, toDate)
+    transactions.push(...convertCardTransactions(cardTransactions, creditCard.account, now))
+  }
+
   return {
     accounts,
-    transactions
+    transactions: adjustTransactions({ transactions })
   }
 }

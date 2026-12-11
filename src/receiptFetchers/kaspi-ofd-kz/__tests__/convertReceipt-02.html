@@ -1,0 +1,81 @@
+<!DOCTYPE html><html  lang="ru-RU" class="undefined"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=0, viewport-fit=cover">
+<title>Чек</title>
+<style>@font-face{font-display:swap;font-family:Roboto;font-style:normal;font-weight:400;src:local("Roboto"),local("Roboto-Regular"),url(/fonts/Roboto/Roboto-Regular.woff) format("woff")}@font-face{font-display:swap;font-family:Roboto;font-style:normal;font-weight:500;src:local("Roboto Medium"),local("Roboto-Medium"),url(/fonts/Roboto/Roboto-Medium.woff) format("woff")}@font-face{font-display:swap;font-family:Roboto;font-style:normal;font-weight:700;src:local("Roboto Bold"),local("Roboto-Bold"),url(/fonts/Roboto/Roboto-Bold.woff) format("woff")}</style>
+<style>body,html{background-color:var(--color-bg-receipt-back)}:root,body,html{overscroll-behavior:none}.page{height:100%;width:100%}</style>
+<style>*,:after,:before{box-sizing:border-box;margin:0}a,b,blockquote,body,button,canvas,caption,code,div,em,embed,fieldset,figure,footer,form,h1,h2,h3,h4,h5,h6,header,html,i,iframe,img,label,li,main,nav,object,ol,p,pre,section,small,span,strike,strong,sub,sup,table,tbody,td,tfoot,th,thead,tr,tt,u,ul,video{border:0;font-size:100%;margin:0;padding:0;text-rendering:optimizeLegibility;vertical-align:baseline;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:none;-moz-text-size-adjust:none;text-size-adjust:none}html{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%;-moz-osx-font-smoothing:grayscale;-webkit-font-smoothing:antialiased}footer,header,main,nav,section{display:block}body{line-height:1}ol,ul{list-style:none}blockquote,q{quotes:none}blockquote:after,blockquote:before,q:after,q:before{content:"";content:none}table{border-collapse:collapse;border-spacing:0}input{-webkit-appearance:none;-moz-appearance:none;appearance:none;border-radius:0}a,button{cursor:pointer}#__layout,#__nuxt,body,html{height:100%;width:100%}</style>
+<style>:root{background-color:#fff;--color-bg-receipt-back:#fff;--color-bg-icon-container:#fafafa;--color-text-lang-toggle:#1f1f1f;--color-text-share-ios:#1f1f1f;--color-icon-close:#313131;--color-icon-share:#313131;--color-icon-share-ios:#1f1f1f;--color-icon-share-android:#313131;--wave-bg:linear-gradient(0deg,#fff,#ebebeb)}[data-theme=dark],html[data-theme=dark]{background-color:#1f1f1f;--color-bg-receipt-back:#1f1f1f;--color-bg-icon-container:#fafafa;--color-text-lang-toggle:#fff;--color-text-share-ios:#fff;--color-icon-close:#fff;--color-icon-share:#fff;--color-icon-share-ios:#1f1f1f;--color-icon-share-android:#fff;--wave-bg:none}</style>
+<style>.backdrop[data-v-c7c92355]{align-items:center;background-color:var(--color-bg-receipt-back);bottom:0;display:flex;justify-content:center;left:0;position:fixed;right:0;top:0;z-index:10000}.dialog[data-v-c7c92355]{display:flex;flex-direction:column;overflow-x:auto}.dialog .title[data-v-c7c92355]{color:#fafafa}.dialog .body[data-v-c7c92355],.dialog .title[data-v-c7c92355]{white-space:pre-line}.dialog .button-container[data-v-c7c92355]{display:flex}.dialog .button-container .button[data-v-c7c92355]{background-color:transparent;color:#007aff}.dialog[data-v-c7c92355]{background:#eee;border-radius:7px;max-width:300px;width:86%}.dialog .title[data-v-c7c92355]{color:#1f1f1f;font:400 20px/26px Roboto,Helvetica Neue,sans-serif;margin:20px 20px 14px}.dialog .body[data-v-c7c92355]{color:#757575;font:400 16px/24px Roboto,Helvetica Neue,sans-serif;margin:0 20px}.dialog .button-container[data-v-c7c92355]{justify-content:flex-end;margin-top:10px}.dialog .button-container .button[data-v-c7c92355]{padding:12px 20px}</style>
+<style>.backdrop[data-v-b7a59a03]{align-items:center;background-color:var(--color-bg-receipt-back);bottom:0;display:flex;justify-content:center;left:0;position:fixed;right:0;top:0;z-index:10000}.dialog[data-v-b7a59a03]{display:flex;flex-direction:column;overflow-x:auto}.dialog .title[data-v-b7a59a03]{color:#fafafa}.dialog .body[data-v-b7a59a03],.dialog .title[data-v-b7a59a03]{white-space:pre-line}.dialog .button-container[data-v-b7a59a03]{display:flex}.dialog .button-container .button[data-v-b7a59a03]{background-color:transparent;color:#007aff}.dialog[data-v-b7a59a03]{background:#eee;border-radius:14px;max-width:270px;width:70%}.dialog .title[data-v-b7a59a03]{color:#1f1f1f;font:500 17px/22px Roboto,Helvetica Neue,sans-serif,-apple-system,blinkmacsystemfont;padding:18px 16px 0;text-align:center}.dialog .body[data-v-b7a59a03]{color:#757575;font:400 14px/20px Roboto,Helvetica Neue,sans-serif,-apple-system,blinkmacsystemfont;padding:0 16px 16px;text-align:center}.dialog .button-container[data-v-b7a59a03]{border-top:1px solid #979797}.dialog .button-container[data-v-b7a59a03]>:last-child{border-right-color:transparent}.dialog .button[data-v-b7a59a03]{border-right:1px solid #979797;flex:1 1 100%;font:400 17px/22px Roboto,Helvetica Neue,sans-serif,-apple-system,blinkmacsystemfont;padding:11px 16px 10px}</style>
+<style>.web-receipt-page .receipt-wrapper[data-v-c94033df]{max-width:400px;width:100%}</style>
+<link rel="stylesheet" href="/receipts/static/_nuxt/entry.DtVUHRY-.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/index.C0cuMlad.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/EmployeeReceipt.MSmWa3cp.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/ReceiptPayDetails.D4Blmbzs.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/ReceiptCartAdjustment.CepZ9FOU.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/ClientView.D89z5IIR.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/close-ios.DgigwrBx.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/Receipt.N9znlEFx.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/IndivReceipt.BGFLyWty.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/OperationReceipt.D4h4WpKj.css">
+<link rel="stylesheet" href="/receipts/static/_nuxt/ClientView.C-CKcenb.css">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/DgToG_di-legacy.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/C-C1zigR.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/ac59dff4-legacy.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/DoE0y4Oc.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/CahAZbZ5.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/CbEwNwb5.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/CJfq57eG.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/Cbwy7vZz.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/B60U3PI2.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/DvKoWQ3_.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/DQQNuxjB.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/BCoZ6ths.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/CaCQMCn1.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/DwvEjVkt.js">
+<link rel="modulepreload" as="script" crossorigin href="/receipts/static/_nuxt/BQL-PiBw.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BnrXcJhY-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/jnMA_6u--legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BSN16YX--legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/SULLDo0i-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Cgfe1zye-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BTs9yxOr-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CmzFvxyQ-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/R8uGGvwV-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/D6F5uHZX-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/azqrPAV2-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BYb4v-B1-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/WIlufTfw-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CgMtyyPS-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CXfGAB5H-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/DN-6p4r2-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/RO3eZyLE-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BhysZkxS-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/DEG0rmOU-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CdRM0bRC-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BU8P0hiJ-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Dww5cwKi-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Bk0BcuSK-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/vQHdil5n-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CnZi7-cd-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Cwn665Aj-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CFYnj7p5-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/BKPoH87R-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Cp-JwVr8-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/B0GWgDCu-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/3o90wvIk-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/DwRnz7vJ-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CxpTmWen-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/W20GwEVU-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/1WiB5q_P-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CJW3dD6t-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/aWDDfMMi-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Ds5eVhaO-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/CK71Qt0h-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/DpQKSreZ-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/Bj-uNdKY-legacy.js">
+<link rel="prefetch" as="script" crossorigin href="/receipts/static/_nuxt/DMvn8tnY-legacy.js">
+<script type="module" src="/receipts/static/_nuxt/DgToG_di-legacy.js" crossorigin></script>
+<script type="module" src="/receipts/static/_nuxt/C-C1zigR.js" crossorigin></script>
+<script type="module" src="/receipts/static/_nuxt/ac59dff4-legacy.js" crossorigin></script></head><body><div id="__nuxt"><div id="root"><!----></div></div><div id="teleports"></div><script type="application/json" id="__NUXT_DATA__" data-ssr="true">[["Reactive",1],{"data":2,"state":77,"once":79,"_errors":80,"serverRendered":76,"path":81},{"708ulGBpTP":3},{"iconUrl":4,"currency":5,"amount":6,"amountTitle":7,"amountDescription":8,"payParameters":9,"saleDate":47,"cartHeader":48,"cartItems":49,"cartAdjustment":57,"discountCertData":59,"header":60,"brandTitle":55,"title":61,"extTranId":12,"ndsAmountTitle":62,"ndsAmount":63,"address":23,"fee":64,"orderType":65,"OrderType":66,"source_of_order":67,"business_nomenclature":68,"receiptLink":69,"receipt_link":69,"downloadReceiptLink":70,"share_receipt_link":71,"shareText":72,"address_city":55,"address_street":55,"pseudo_pan":73,"sale_type":74,"client_rfo_id":75,"client_iin":55,"pos_version":55,"is_online":76,"shopProviderType":55,"organization_idn":26,"account_org_idn":55,"customer_iin":55},"https://kp.cdn-kaspi.kz/dev-brand/logo/Т.png","₸",11826,"Оплата совершена","в т.ч. НДС 16% 1631,17 ₸",[10,13,17,21,24,28,31,35,39,43],{"name":11,"value":12},"№ чека","QR00000000000",{"name":14,"value":15,"web_name":16,"web_value":15},"Дата и время по Астане","08.12.2026 12:09","Дата и время \u003Cbr> по Астане",{"name":18,"value":19,"type":20},"Оплачено","с Kaspi Gold","payment_type",{"name":22,"value":23},"Адрес","г. Алматы, Сатпаева, 90",{"name":25,"value":26,"type":27},"ИИН/БИН продавца","241140001776","bin",{"name":29,"value":30},"ФИО покупателя","Покупатель П.",{"name":32,"value":33,"type":34},"РНМ","000000000001","kgd_registry_id",{"name":36,"value":37,"type":38},"ЗНМ","KK0000000000","factory_number",{"name":40,"value":41,"type":42},"ФП","000000000000","fpd",{"name":44,"value":45,"type":46},"ОФД","Kaspi ОФД","ofd","2026-12-08 12:09:22.673000","Продажа",[50],{"item_name":51,"item_price":6,"quantity":52,"unit_name":53,"sum":6,"pay_parameters":54,"nds_data":55,"ntin_data":55,"secondary_params":56,"nds_raw":55,"ntin_raw":55},"Доставка",1,"шт.",[],null,[],{"show_adjustment":58},false,{"show_discount_cert_data":58},"Фискальный чек","ТОО \"DELIVE\"","в т.ч. НДС 16%","1631,17 ₸",0,"BUY","Сумма оплаты:","QR","Логистика","https://receipt.kaspi.kz/web/fiscal?i=000000000000&f=000000000001&s=11826.0&t=2026-12-08%2012%3A09%3A22.673000","https://receipt.kaspi.kz/api/v3/receipt/download?extTranId=QR00000000000&sale_date=2026-12-08%2012%3A09%3A22.640000&hash=0000000000000000000000000000000000000000000000000000000000000000&locale=ru","https://receipt.kaspi.kz/web?extTranId=QR00000000000&hash=0000000000000000000000000000000000000000000000000000000000000000","Чек об оплате","","GOLD","00000000000",true,{"$scurrentLanguage":78,"$sisBrowser":76,"$sisDataLoaded":58,"$sisIOS":58,"$sreceiptData":3,"$sshareTypeFromCookie":73,"$sreceiptHeight":-3},"ru-RU",["Set"],{"708ulGBpTP":55},"/web/fiscal?i=000000000000&f=000000000001&s=11826.0&t=2026-12-08+12:09:22.673286"]</script>
+<script>window.__NUXT__={};window.__NUXT__.config={public:{SENTRY_DSN:"https://3ac00f56f5e54f648213201a91e9ad7d@sentry.kaspi.kz/323",SENTRY_ENVIRONMENT:"release",RECEIPT_API:"https://receipt.kaspi.kz",SEND_RECEIPT_API:"https://receipt.kaspi.kz"},app:{baseURL:"/",buildAssetsDir:"/receipts/static/_nuxt",cdnURL:""}}</script></body></html>

@@ -6,6 +6,7 @@
         inputType="date"
         title="С какой даты загружать операции"
         dialogTitle="С какой даты загружать операции"
+        dialogMessage="Из выбранных выписок будут загружены все операции. Эта дата не ограничивает период выписки."
         defaultValue="2024-01-01T00:00:00.000Z"
         positiveButtonText="ОК"
         negativeButtonText="Отмена"

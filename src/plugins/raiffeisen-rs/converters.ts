@@ -1,8 +1,11 @@
-import { AccountType, Amount, Transaction } from '../../types/zenmoney'
-import { AccountBalanceResponse, GetAccountTransactionsResponse, RaiffAccount } from './models'
+import { AccountType, Amount, ExtendedTransaction, Transaction } from '../../types/zenmoney'
+import { AccountBalanceResponse, CardBalanceResponse, CardListResponse, CardTransactionResponse, CreditCard, GetAccountTransactionsResponse, RaiffAccount } from './models'
 import moment from 'moment'
 
 const TRANSFER_TRANSACTION_TYPES = ['ExchSell', 'ExchBuy']
+// Credit card repayment: 'IzmCard' debit on the current account, matching credit on the card account
+const CARD_REPAYMENT_TRANSACTION_TYPE = 'IzmCard'
+const CARD_REPAYMENT_CREDIT_DESCRIPTION = 'Plaćanje na račun banke za komitenta'
 const CASH_TRANSACTION_TYPES = ['IncomeCash', 'ATM', 'Cash'] // 'PmtDom',
 // 'PmtDom' and 'Other' mix payments/card fees with SMART ATM cash payouts, only the payment code tells them apart
 const CASH_PAYMENT_BASIS = 190 // NBS šifra plaćanja: oblik 1 = cash, https://www.nbs.rs/sr_RS/drugi-nivo-navigacije/servisi/sifarnik-placanja/index.html
@@ -34,11 +37,11 @@ function convertAccount (apiAccount: AccountBalanceResponse): RaiffAccount | nul
   return account
 }
 
-export function convertTransaction (t1: GetAccountTransactionsResponse): Transaction {
+export function convertTransaction (t1: GetAccountTransactionsResponse): ExtendedTransaction {
   const description = t1.TransactionType !== 'PmtDom' ? t1.Description : t1.TransactionBeneficiary
   const details = t1.Details
   const invoice = makeInvoice(t1)
-  return {
+  const transaction: ExtendedTransaction = {
     hold: false,
     date: details?.c_Date_tx != null && details.c_Date_tx.length > 0
       ? new Date(details.c_Date_tx)
@@ -65,6 +68,16 @@ export function convertTransaction (t1: GetAccountTransactionsResponse): Transac
         ? details.s_Note_st
         : null
   }
+  if (t1.TransactionType === CARD_REPAYMENT_TRANSACTION_TYPE) {
+    transaction.groupKeys = [makeCardRepaymentGroupKey(t1.ValueDate, t1.DebitAmount - t1.CreditAmount, t1.CurrencyCode)]
+  }
+  return transaction
+}
+
+// Neither side carries a shared reference: the current account side and the card side
+// have different transaction IDs, so they are paired by day, amount and currency.
+function makeCardRepaymentGroupKey (valueDate: string, amount: number, currencyCode: string): string {
+  return `${valueDate.slice(0, 10)}_${amount.toFixed(2)}_${currencyCode}`
 }
 
 export function convertCashTransaction (t1: GetAccountTransactionsResponse): Transaction {
@@ -191,8 +204,8 @@ export function convertTransactionInProgress (transaction: string[], accountNumb
   }
 }
 
-export function convertTransactions (apiTransactions: GetAccountTransactionsResponse[]): Transaction[] {
-  const transactions: Transaction[] = []
+export function convertTransactions (apiTransactions: GetAccountTransactionsResponse[]): ExtendedTransaction[] {
+  const transactions: ExtendedTransaction[] = []
   for (const apiTransaction of apiTransactions) {
     const hasPairTransaction = TRANSFER_TRANSACTION_TYPES.includes(apiTransaction.TransactionType) &&
       apiTransaction.Details?.DebtorAccount != null &&
@@ -213,6 +226,106 @@ export function convertTransactions (apiTransactions: GetAccountTransactionsResp
     }
   }
 
+  return transactions
+}
+
+export function convertCreditCard (card: CardListResponse, balance: CardBalanceResponse): CreditCard {
+  assert(balance.CardID === card.CardID, 'card balance does not belong to the card', card.CardType)
+  assert(balance.CurrencyCode === card.CardBalanceCurrency, 'unexpected credit card balance currency', balance.CurrencyCode, card.CardBalanceCurrency)
+  const id = balance.AccountNumber + balance.CurrencyCode
+  return {
+    cardID: card.CardID,
+    cardType: card.CardType,
+    account: {
+      id,
+      type: AccountType.ccard,
+      title: card.CardTypeDescription,
+      instrument: balance.CurrencyCode,
+      // Overpayment is positive, debt is negative: AvailableBalance = OverdraftAmount + Balance
+      balance: balance.Balance,
+      creditLimit: balance.OverdraftAmount,
+      syncIds: [balance.AccountNumber, card.MaskedPan],
+      ProductCodeCore: balance.ProductCodeCore
+    }
+  }
+}
+
+export function addDebitCardSyncIds (accounts: RaiffAccount[], balances: CardBalanceResponse[]): void {
+  for (const balance of balances) {
+    const account = accounts.find(account => account.id === balance.AccountNumber + balance.CurrencyCode)
+    if (account != null && balance.MaskedPan != null && balance.MaskedPan !== '' && !account.syncIds.includes(balance.MaskedPan)) {
+      account.syncIds.push(balance.MaskedPan)
+    }
+  }
+}
+
+export function isCreditCard (card: CardListResponse): boolean {
+  return card.CardCategoryCode === 'CREDIT'
+}
+
+function formatAmount (amount: number): string {
+  return amount.toFixed(2)
+}
+
+// The turnover lists every installment of a purchase split by the bank, including those billed in the future.
+// The card balance only includes installments already billed, so future ones are skipped.
+export function convertCardTransaction (t: CardTransactionResponse, account: RaiffAccount, now: Date): ExtendedTransaction | null {
+  const isInstallment = t.InstallmentCount != null
+  const date = new Date(t.ValueDate)
+  if (isInstallment && date > now) {
+    return null
+  }
+  const amount = t.CreditAmount - t.DebitAmount
+  let sum: number | null = amount
+  let invoice: Amount | null = null
+  if (t.CurrencyCode !== account.instrument) {
+    // Foreign purchases are listed in the original currency only, without the amount in the card currency
+    sum = null
+    invoice = { sum: amount, instrument: t.CurrencyCode }
+  }
+
+  const isRepayment = t.TransactionType === 'Income' && t.Description === CARD_REPAYMENT_CREDIT_DESCRIPTION
+  const merchantTitle = t.TransactionType === 'POS' ? t.TransactionBeneficiary ?? t.Description : t.Description
+  const transaction: ExtendedTransaction = {
+    hold: false,
+    date,
+    movements: [
+      {
+        id: t.TransactionID,
+        account: { id: account.id },
+        invoice,
+        sum,
+        fee: 0
+      }
+    ],
+    merchant: t.TransactionType !== 'Income' && merchantTitle !== ''
+      ? {
+          fullTitle: merchantTitle,
+          mcc: null,
+          location: null
+        }
+      : null,
+    comment: isInstallment
+      ? `Rata ${t.InstallmentOrderNumber ?? ''}/${t.InstallmentCount ?? ''}, kupovina ${moment(t.ProcessedDate).format('DD.MM.YYYY')}` +
+        (t.OriginalCurrencyAmount != null && t.OriginalCurrencyCode != null ? `, ukupno ${formatAmount(t.OriginalCurrencyAmount)} ${t.OriginalCurrencyCode}` : '')
+      : t.TransactionType === 'Income' && !isRepayment
+        ? t.Description
+        : null
+  }
+  if (isRepayment) {
+    transaction.groupKeys = [makeCardRepaymentGroupKey(t.ValueDate, t.CreditAmount - t.DebitAmount, t.CurrencyCode)]
+  }
+  return transaction
+}
+
+export function convertCardTransactions (apiTransactions: CardTransactionResponse[], account: RaiffAccount, now: Date): ExtendedTransaction[] {
+  const transactions: ExtendedTransaction[] = []
+  for (const apiTransaction of apiTransactions) {
+    const transaction = convertCardTransaction(apiTransaction, account, now)
+    if (transaction != null) {
+      transactions.push(transaction)
+    }
+  }
   return transactions
 }
 
