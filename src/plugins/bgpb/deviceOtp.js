@@ -1,3 +1,5 @@
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import crypto from 'crypto-js'
 import { generateRandomString } from '../../common/utils'
 import { TemporaryError } from '../../errors'
@@ -10,6 +12,7 @@ const DEVICE_OTP_MAX_GENERATIONS = 5
 
 const TOKEN_STATE_VERSION = 1
 const ENVELOPE_VERSION = 1
+const ENVELOPE_KEY_BYTES = 32
 const KDF_ITERATIONS = 120000
 const OTP_PERIOD_SECONDS = 30
 const OTP_DIGITS = 6
@@ -98,15 +101,26 @@ function timeCounter (now, offsetPeriods = 0) {
   return Math.floor(now / 1000 / OTP_PERIOD_SECONDS) + offsetPeriods
 }
 
-function deriveEnvelopeKeys (pin, saltHex) {
-  const derived = crypto.PBKDF2(pin, crypto.enc.Hex.parse(saltHex), {
-    keySize: 16,
-    iterations: KDF_ITERATIONS,
-    hasher: crypto.algo.SHA256
-  }).toString(crypto.enc.Hex)
+async function deriveEnvelopeKeys (pin, saltHex) {
+  const password = Uint8Array.from(asciiBytes(pin))
+  const salt = Uint8Array.from(hexToBytes(saltHex))
+  const keyBytes = ENVELOPE_KEY_BYTES * 2
+  const subtle = globalThis.crypto?.subtle
+  let derived
+  if (typeof subtle?.importKey === 'function' && typeof subtle.deriveBits === 'function') {
+    const key = await subtle.importKey('raw', password, 'PBKDF2', false, ['deriveBits'])
+    derived = new Uint8Array(await subtle.deriveBits({
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt,
+      iterations: KDF_ITERATIONS
+    }, key, keyBytes * 8))
+  } else {
+    derived = pbkdf2(sha256, password, salt, { c: KDF_ITERATIONS, dkLen: keyBytes })
+  }
   return {
-    encryptionKey: crypto.enc.Hex.parse(derived.slice(0, 64)),
-    macKey: crypto.enc.Hex.parse(derived.slice(64))
+    encryptionKey: bytesToWordArray(derived.subarray(0, ENVELOPE_KEY_BYTES)),
+    macKey: bytesToWordArray(derived.subarray(ENVELOPE_KEY_BYTES))
   }
 }
 
@@ -256,7 +270,7 @@ export function hashAccountLogin (login) {
 /**
  * Encrypts and authenticates BGPB token material before plugin-data persistence.
  */
-export function sealDeviceState (state, pin, random = {}) {
+export async function sealDeviceState (state, pin, random = {}) {
   validateDevicePin(pin)
   validateDeviceState(state)
   const saltHex = random.saltHex || crypto.lib.WordArray.random(16).toString(crypto.enc.Hex)
@@ -264,7 +278,7 @@ export function sealDeviceState (state, pin, random = {}) {
   if (!/^[0-9a-f]{32}$/i.test(saltHex) || !/^[0-9a-f]{32}$/i.test(ivHex)) {
     throw new Error('Invalid BGPB token encryption parameters')
   }
-  const keys = deriveEnvelopeKeys(pin, saltHex)
+  const keys = await deriveEnvelopeKeys(pin, saltHex)
   const ciphertext = crypto.AES.encrypt(crypto.enc.Utf8.parse(JSON.stringify(state)), keys.encryptionKey, {
     iv: crypto.enc.Hex.parse(ivHex),
     mode: crypto.mode.CBC,
@@ -284,7 +298,7 @@ export function sealDeviceState (state, pin, random = {}) {
 /**
  * Authenticates and decrypts persisted BGPB token material.
  */
-export function openDeviceState (envelope, pin) {
+export async function openDeviceState (envelope, pin) {
   validateDevicePin(pin)
   if (!envelope || envelope.version !== ENVELOPE_VERSION ||
     !/^[0-9a-f]{32}$/i.test(envelope.salt || '') ||
@@ -293,7 +307,7 @@ export function openDeviceState (envelope, pin) {
     !/^[0-9a-f]{64}$/i.test(envelope.mac || '')) {
     throw new Error('Stored BGPB device token envelope has an invalid format')
   }
-  const keys = deriveEnvelopeKeys(pin, envelope.salt)
+  const keys = await deriveEnvelopeKeys(pin, envelope.salt)
   const macPayload = `${envelope.version}|${envelope.salt}|${envelope.iv}|${envelope.ciphertext}`
   const expectedMac = crypto.HmacSHA256(macPayload, keys.macKey).toString(crypto.enc.Hex)
   if (!constantTimeEqual(expectedMac, envelope.mac)) {

@@ -6,6 +6,7 @@
     "node": ">=24.21.0 <25"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
     "argon2-browser": "^1.18.0",
     "big-integer": "1.6.47",
     "body-parser": "1.18.0",

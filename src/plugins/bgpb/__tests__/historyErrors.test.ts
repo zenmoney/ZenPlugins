@@ -16,7 +16,7 @@ const { fetchFullTransactions, fetchLastTransactions }: {
 const baseUrl = 'https://mobapp-frontend.bgpb.by/'
 const configUrl = `${baseUrl}history/client/2/1/getConfig`
 const operationsUrl = `${baseUrl}history/client/2/1/ext-operations`
-const pushHistoryUrl = `${baseUrl}push-history/api/android_1.7.1/v2/getHistory`
+const pushHistoryUrl = `${baseUrl}push-history/api/android_1.8.2/v2/getHistory`
 const statementUrl = `${baseUrl}sou2/xml_online.admin`
 const fromDate = new Date('2026-05-01T00:00:00+0300')
 const toDate = new Date('2026-05-21T00:00:00+0300')

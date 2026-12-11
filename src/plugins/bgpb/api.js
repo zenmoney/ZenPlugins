@@ -9,7 +9,7 @@ import { BankMessageError, InvalidLoginOrPasswordError, InvalidPreferencesError,
 
 const BASE_URL = 'https://mobapp-frontend.bgpb.by/'
 const TERMINAL_ID = 41742962
-const APP_VERSION = '1.7.1'
+const APP_VERSION = '1.8.2'
 const DEVICE_PLATFORM = 'Android 11'
 const PUSH_HISTORY_ENDPOINT = `push-history/api/android_${APP_VERSION}/v2/getHistory`
 const HISTORY_BASE_PATH = 'history/client/2/1/'
@@ -195,11 +195,14 @@ async function fetchApi (url, xml, options, predicate = () => true, errorFactory
     throw new TemporaryError('Ответ банка: получен некорректный ответ сервера')
   }
 
-  if (res.BS_Response.Error && res.BS_Response.Error.ErrorLine) {
-    if (res.BS_Response.Error.ErrorLine === 'Ошибка авторизации: Баланс недоступен') {
+  const errorDescription = res.BS_Response.Error?.ErrorLine
+  if (errorDescription) {
+    if (normalizeItems(errorDescription).join(' ') === 'Установленная версия мобильного приложения больше не поддерживается. Для корректной работы необходимо обновить приложение.') {
+      throw new Error(`BGPB rejected DailyFin app version ${APP_VERSION} as unsupported`)
+    }
+    if (errorDescription === 'Ошибка авторизации: Баланс недоступен') {
       return null
     }
-    const errorDescription = res.BS_Response.Error.ErrorLine
     const errorMessage = 'Ответ банка: ' + errorDescription
     throw errorFactory(errorMessage)
   }
