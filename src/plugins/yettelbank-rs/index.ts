@@ -1,30 +1,13 @@
-import { Account, ScrapeFunc, Transaction } from '../../types/zenmoney'
-import { fetchAccounts, fetchTransactions, login } from './api'
-import { convertAccounts, convertTransaction } from './converters'
-import { Auth, Preferences } from './models'
+import { createStatementScraper } from '../../common/statementScraper'
+import { parseDocument } from '../../documentParsers/pdf-text'
+import { parseStatements } from '../../statementParsers/statement-yettelbank-rs'
+import { manifest } from '../../statementParsers/statement-yettelbank-rs/ZenmoneyManifest'
 
-export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
-  toDate = toDate ?? new Date()
-  const session = await login(preferences, ZenMoney.getData('auth') as Auth | undefined)
-  ZenMoney.setData('auth', session.auth)
-  ZenMoney.saveData()
-
-  const accounts: Account[] = []
-  const transactions: Transaction[] = []
-  await Promise.all(convertAccounts(await fetchAccounts(session)).map(async ({ account, products }) => {
-    accounts.push(account)
-    if (ZenMoney.isAccountSkipped(account.id)) {
-      return
-    }
-    await Promise.all(products.map(async product => {
-      const apiTransactions = await fetchTransactions(session, product.id, account.instrument, fromDate, toDate ?? new Date())
-      for (const apiTransaction of apiTransactions) {
-        transactions.push(convertTransaction(apiTransaction, account))
-      }
-    }))
-  }))
-  return {
-    accounts,
-    transactions
-  }
-}
+export const scrape = createStatementScraper({
+  manifest,
+  parseDocument,
+  parseStatements,
+  locale: 'sr',
+  emptySelection: 'Izaberite jedan ili više PDF izvoda Yettel Bank',
+  unrecognizedFile: 'Izabrani fajl nije izvod Yettel Bank'
+})
