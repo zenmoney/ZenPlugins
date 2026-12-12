@@ -37,6 +37,9 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   const cards = uniqBy(await fetchAllCards(auth), card => card.CardID)
   const creditCards: CreditCard[] = []
   for (const card of cards) {
+    if (card.PrimarySupplementary !== 'OSNOVNA') {
+      continue
+    }
     const balances = await fetchCardBalances(card.CardID, card.CardType, auth)
     if (isCreditCard(card)) {
       assert(balances.length === 1, 'unexpected credit card balances count', balances.length)
