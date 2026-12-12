@@ -1,5 +1,5 @@
 import { AccountType } from '../../../../../types/zenmoney'
-import { convertCreditCard, isCreditCard } from '../../../converters'
+import { convertCreditCard, isCreditCard, isPrimaryCard } from '../../../converters'
 
 // Source: Raiffeisen Online web DataService responses captured 2026-12-02 (requests sent without gridName, as the plugin does).
 // Personal names, account, card and identity numbers are replaced with consistent public-safe values.
@@ -245,5 +245,52 @@ describe('convertCreditCard', () => {
         ProductCodeCore: '490'
       }
     })
+  })
+})
+
+// Source: GetAllCard response captured 2026-12-12; a supplementary VKBR card caused Err_96460/1
+// on GetPrimaryCardBalance and aborted the sync until isPrimaryCard filtering was added.
+describe('isPrimaryCard', () => {
+  const baseCard = {
+    Alias: null,
+    AccountType: null,
+    UsedAmount: null,
+    CardTypeDescription: 'VISA BUSINESS GOLD REVOLVING',
+    CardCustomType: 'VISA Gold Business kreditna',
+    CreditCardFlag: 1,
+    AllowedBlockadeDeblockade: 'B',
+    CardID: 'RBS1000000000010',
+    CardCategoryID: '1',
+    CardType: 'VKBR',
+    fwStatus: 1,
+    fwNamespace: 'SagaBG.SeP.RetailOutput',
+    MaskedPan: '400000******0001',
+    HasForeignAccountFlag: 0,
+    CardBalanceCurrency: null,
+    SocialIdentityNumber: null,
+    AccountStatus: null,
+    CardBalance: null,
+    PlasticStatus: '0',
+    StatusID: '7',
+    HasDomesticAccountFlag: 1,
+    CardCategoryCode: 'CREDIT',
+    Description: 'AKTIVNA',
+    ID: -1,
+    ProtectedCardID: '400000******0001',
+    BusinessCardFlag: 1,
+    ValidTo: null,
+    CardStatus: 'AKTIVNA KARTICA',
+    IsEbankingCard: '1',
+    WebStatus: '1',
+    CustomName: '400000******0001',
+    fwType: 'aoCardListPreview'
+  }
+
+  it('returns false for a supplementary card (DODATNA) — these cause Err_96460/1 on GetPrimaryCardBalance', () => {
+    expect(isPrimaryCard({ ...baseCard, PrimarySupplementary: 'DODATNA' })).toBe(false)
+  })
+
+  it('returns true for a primary card (OSNOVNA)', () => {
+    expect(isPrimaryCard({ ...baseCard, PrimarySupplementary: 'OSNOVNA' })).toBe(true)
   })
 })
