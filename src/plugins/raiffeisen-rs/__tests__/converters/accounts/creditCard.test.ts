@@ -1,5 +1,6 @@
 import { AccountType } from '../../../../../types/zenmoney'
-import { convertCreditCard, isCreditCard } from '../../../converters'
+import { convertCreditCard, isCreditCard, isPrimaryCard } from '../../../converters'
+import { CardListResponse } from '../../../models'
 
 // Source: Raiffeisen Online web DataService responses captured 2026-12-02 (requests sent without gridName, as the plugin does).
 // Personal names, account, card and identity numbers are replaced with consistent public-safe values.
@@ -245,5 +246,16 @@ describe('convertCreditCard', () => {
         ProductCodeCore: '490'
       }
     })
+  })
+})
+
+// Supplementary cards (DODATNA) cause Err_96460/1 on GetPrimaryCardBalance and must be skipped.
+describe('isPrimaryCard', () => {
+  it('returns false for a supplementary card (DODATNA)', () => {
+    expect(isPrimaryCard({ PrimarySupplementary: 'DODATNA' } as CardListResponse)).toBe(false)
+  })
+
+  it('returns true for a primary card (OSNOVNA)', () => {
+    expect(isPrimaryCard({ PrimarySupplementary: 'OSNOVNA' } as CardListResponse)).toBe(true)
   })
 })
