@@ -467,7 +467,7 @@ export async function fetchEarnUsdtPrices (
   return prices
 }
 
-function parseCardTransaction (item: unknown): CardTransaction {
+export function parseCardTransaction (item: unknown): CardTransaction {
   return {
     txnId: getString(item, 'txnId'),
     orderNo: nullIfEmpty(getOptString(item, 'orderNo')),

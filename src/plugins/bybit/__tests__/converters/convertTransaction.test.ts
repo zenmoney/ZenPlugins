@@ -1,6 +1,70 @@
 import { convertTransaction, selectCardTransactionsForImport } from '../../converters'
+import { parseCardTransaction } from '../../fetchApi'
 import { AccountOrCard, AccountType } from '../../../../types/zenmoney'
 import { CardTransaction } from '../../models'
+
+it('preserves the wallet debit and fee when the merchant currency is empty', () => {
+  // Report 269043 (build 27) contains only the output. This complete card record
+  // comes from query-asset-records in report 162971 (build 21), with IDs replaced.
+  const raw = {
+    pan4: '1111',
+    pan6: '111111',
+    tradeStatus: '1',
+    side: '1',
+    basicAmount: '0.860000000000000000',
+    basicCurrency: 'USD',
+    transactionAmount: '0.840000000000000000',
+    transactionCurrency: 'USD',
+    txnCreate: '1790934105000',
+    merchCountry: 'ARM',
+    merchCity: 'YEREVAN',
+    merchName: 'YANDEX GO',
+    txnId: '111111111111111111',
+    declinedReason: '0',
+    totalFees: '0.02000000',
+    uid: '11111111',
+    transactionCurrencyAmount: '0.8600000000',
+    fxPad: '0E-8',
+    interchangeFee: '0E-18',
+    billAmount: '0.840000000000000000',
+    paidAmount: '303.000000000000000000',
+    paidCurrency: '',
+    bonusAmount: '0E-18',
+    foreignTransactionFee: '0.02000000',
+    totalTax: '0',
+    paidFiat: '0.000000000000000000',
+    withdrawalFee: '0',
+    status: '1',
+    orderNo: '1111111111111111111111111111_11111111',
+    mccCode: '4121',
+    merchCategoryDesc: '4121',
+    cryptoSold: true,
+    cryptoBuy: false,
+    cryptoBuyAmount: '0',
+    cryptoBuyCurrency: ''
+  }
+  const account: AccountOrCard = {
+    id: 'bybit_funding',
+    type: AccountType.checking,
+    title: 'Bybit Funding',
+    instrument: 'USDT',
+    balance: null,
+    syncIds: ['bybit_funding']
+  }
+  expect(convertTransaction(parseCardTransaction(raw), account)).toEqual({
+    hold: true,
+    date: new Date('2026-10-02T09:41:45Z'),
+    movements: [{
+      id: '111111111111111111',
+      account: { id: 'bybit_funding' },
+      sum: -0.84,
+      fee: -0.02,
+      invoice: null
+    }],
+    merchant: { title: 'YANDEX GO', country: 'ARM', city: 'YEREVAN', mcc: 4121, location: null },
+    comment: 'Place: YEREVAN, ARM'
+  })
+})
 
 const bybitCardAccount: AccountOrCard = {
   id: 'bybit_funding',

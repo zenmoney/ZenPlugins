@@ -266,7 +266,7 @@ export function convertTransaction (
   }
 
   const accountCurrency = account.instrument.toUpperCase()
-  const transactionCurrency = entry.paidCurrency.toUpperCase()
+  const paidCurrency = entry.paidCurrency.trim().toUpperCase()
   const totalAmount = Math.abs(entry.basicAmount)
   const feeAmount = Math.min(totalAmount, Math.abs(entry.totalFees))
   // Only spending converts crypto to fiat. A refund returns fiat that Bybit
@@ -277,10 +277,11 @@ export function convertTransaction (
   // 7.619999999999999, which ZenMoney would store verbatim.
   const totalFee = roundToCents(feeAmount + conversionFee)
   const sum = sign * roundToCents(totalAmount - feeAmount)
-  const sameCurrency = transactionCurrency === accountCurrency || entry.paidAmount === 0
-  const invoice = sameCurrency
-    ? null
-    : { sum: sign * Math.abs(entry.paidAmount), instrument: transactionCurrency }
+  // paidAmount can be nonzero without a currency. transactionCurrency describes
+  // the settlement amount and cannot identify the merchant's currency.
+  const invoice = paidCurrency !== '' && paidCurrency !== accountCurrency && entry.paidAmount !== 0
+    ? { sum: sign * Math.abs(entry.paidAmount), instrument: paidCurrency }
+    : null
 
   const hold = entry.tradeStatus === '0' || entry.side === '1'
 
