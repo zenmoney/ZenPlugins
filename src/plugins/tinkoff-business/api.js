@@ -4,7 +4,7 @@ import { fetchJson } from '../../common/network'
 import { WebView } from '../../common/webView'
 import { toAtLeastTwoDigitsString } from '../../common/stringUtils'
 import { generateRandomString } from '../../common/utils'
-import { TemporaryUnavailableError } from '../../errors'
+import { InvalidPreferencesError, TemporaryError, TemporaryUnavailableError } from '../../errors'
 import { getTrustedCertificates } from './certificates'
 import config from './config'
 
@@ -172,24 +172,34 @@ export async function fetchAccounts ({ accessToken }, { inn }) {
       Authorization: `Bearer ${accessToken}`
     }
   })
-  const errorMessage = response.body.errorText || response.body.errorMessage
-  if (response.body.errorCode === 'INVALID_DATA' && errorMessage && [
+  const errorMessage = response.body?.errorText || response.body?.errorMessage
+  const errorCode = response.body?.errorCode
+  if (errorCode === 'INVALID_DATA' && errorMessage && [
     'Некорректные символы в ИНН компании'
   ].some(str => errorMessage.indexOf(str) >= 0)) {
     throw new InvalidPreferencesError('Неверный ИНН компании')
   }
-  if (response.body.errorCode === 'FORBIDDEN' && errorMessage && [
+  if (errorCode === 'FORBIDDEN' && errorMessage && [
     'Компания с такими данными не найдена'
   ].some(str => errorMessage.indexOf(str) >= 0)) {
     throw new InvalidPreferencesError('Неверный ИНН или КПП компании')
   }
-  if (response.body.errorCode === 'FORBIDDEN' && errorMessage && [
+  if (response.status === 403 && errorCode === 'FORBIDDEN' &&
+    errorMessage === 'Нет доступов (скопов) для совершения операции. Перевыпустите токен в личном кабинете Т-Банк Бизнеса с доступами: opensme/inn/[{inn}]/kpp/[{kpp}]/bank-accounts/get') {
+    throw new TemporaryError('Нет доступа к списку счетов. Перевыпустите токен в личном кабинете Т-Банк Бизнеса с правом просмотра счетов и подключите синхронизацию заново.')
+  }
+  if (errorCode === 'FORBIDDEN' && errorMessage && [
     'Недостаточно прав на совершаемое действие',
     'У вас неподходящие скопы для данной операции'
   ].some(str => errorMessage.indexOf(str) >= 0)) {
     throw new TemporaryError('Недостаточно прав для просмотра счетов и операций. Попробуйте подключить синхронизацию заново.')
   }
-  return response.body || []
+  console.assert(response.ok && Array.isArray(response.body), 'Unexpected bank accounts response', {
+    status: response.status,
+    errorCode,
+    errorId: response.body?.errorId
+  })
+  return response.body
 }
 
 function formatDate (date) {

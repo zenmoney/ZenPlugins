@@ -1,12 +1,41 @@
 import fetchMock from 'fetch-mock'
-import { ZPAPIError } from '../../../errors'
+import { TemporaryError, ZPAPIError } from '../../../errors'
 
 jest.mock('../config', () => ({}), { virtual: true })
-const { fetchTransactions } = jest.requireActual<{
+const { fetchAccounts, fetchTransactions } = jest.requireActual<{
+  fetchAccounts: (auth: { accessToken: string }, company: { inn: string }) => Promise<unknown[]>
   fetchTransactions: (auth: { accessToken: string }, company: { inn: string }, account: { id: string }, from: Date, to: Date) => Promise<unknown[]>
 }>('../api')
 
 afterEach(() => { fetchMock.restore(); jest.restoreAllMocks() })
+
+const accountsUrl = 'https://business.tinkoff.ru/openapi/api/v4/bank-accounts'
+
+it('explains how to restore permission when the token lacks the account list scope', async () => {
+  // Report 268070, build 147. Only the status, error code and message determine the action.
+  fetchMock.getOnce(accountsUrl, {
+    status: 403,
+    body: {
+      errorCode: 'FORBIDDEN',
+      errorMessage: 'Нет доступов (скопов) для совершения операции. Перевыпустите токен в личном кабинете Т-Банк Бизнеса с доступами: opensme/inn/[{inn}]/kpp/[{kpp}]/bank-accounts/get'
+    }
+  })
+  const error: unknown = await fetchAccounts({ accessToken: 'model-token' }, { inn: 'model-inn' }).catch((error: unknown) => error)
+  expect(error).toBeInstanceOf(TemporaryError)
+  expect(error).toHaveProperty('message', expect.stringContaining('Перевыпустите токен'))
+})
+
+it('reports an unexpected account list failure before iterating products', async () => {
+  // Report 256144, build 146. Omit the incident ID from the account error.
+  fetchMock.getOnce(accountsUrl, {
+    status: 500,
+    body: { errorCode: 'INTERNAL_ERROR', errorMessage: 'Непредвиденная ошибка. Попробуйте позже' }
+  })
+  const error: unknown = await fetchAccounts({ accessToken: 'model-token' }, { inn: 'model-inn' }).catch((error: unknown) => error)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(ZPAPIError)
+  expect(error).toHaveProperty('message', expect.stringContaining('INTERNAL_ERROR'))
+})
 
 it('reports the complete observed 422 statement failure before transaction iteration', async () => {
   // Complete bank body, mail_inbound 173897, tinkoff-business build 140.
