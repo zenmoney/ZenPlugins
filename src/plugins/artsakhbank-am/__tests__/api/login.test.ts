@@ -1,4 +1,4 @@
-import { InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryError, UserInteractionError } from '../../../../errors'
+import { InvalidLoginOrPasswordError, InvalidOtpCodeError, InvalidPreferencesError, TemporaryError, UserInteractionError } from '../../../../errors'
 import { OTP_CHANNEL, Preferences } from '../../models'
 import { AUTO_SUBMIT_PAGE } from '../../__fixtures__/autoSubmitPage'
 import { LOGIN_PAGE } from '../../__fixtures__/loginPage'
@@ -139,6 +139,32 @@ describe('вход', () => {
 
     expect(error).toBeInstanceOf(InvalidLoginOrPasswordError)
     expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('Wrong login or password') }))
+  })
+
+  // Observed on online.artsakhbank.am/login.php (2026-12-13, sanitized): bank
+  // returns client-side setform() with $('#login').w2tag('login is empty') and
+  // renders the actual OTP channel rejection inside <span class="logintext">.
+  it('reports unavailable OTP channel from logintext on login rejection despite static w2tag validation', async () => {
+    const otpUnavailablePage = `<script language="javascript">
+      function setform(){
+        var l = document.getElementById("login").value;
+        var p = document.getElementById("password").value;
+        if (l == ''){ $('#login').w2tag('login is empty'); }
+        if (p == ''){ $('#password').w2tag('password is empty'); }
+      }
+    </script>
+    <div class="loginDiv1">
+      <span class="logintext">
+        (Send Method not available)Er 12
+      </span>
+      ${LOGIN_PAGE}
+    </div>`
+    respondWith(LOGIN_PAGE, LOGIN_PAGE, otpUnavailablePage)
+
+    await expect(login(preferences, false)).rejects.toMatchObject({
+      constructor: InvalidPreferencesError,
+      message: expect.stringMatching(/способ получения одноразового кода/i)
+    })
   })
 
   // Браузер проходит эту страницу сам; без ручного повтора мы бы остановились

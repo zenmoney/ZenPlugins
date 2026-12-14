@@ -1,9 +1,10 @@
+import cheerio from 'cheerio'
 import { fetch, FetchFunc, FetchOptions, FetchResponse } from '../../common/network'
 import { dateInTimezone } from '../../common/dateUtils'
 import { makeFetchCookie } from '../../common/cookie/fetchCookie'
 import { SimpleCookieJar } from '../../common/cookie/jar'
 import { generateRandomString } from '../../common/utils'
-import { BankMessageError, InvalidLoginOrPasswordError, TemporaryError } from '../../errors'
+import { BankMessageError, InvalidLoginOrPasswordError, InvalidPreferencesError, TemporaryError } from '../../errors'
 import { OTP_CHANNEL, Preferences, Session } from './models'
 
 export const BASE_URL = 'https://online.artsakhbank.am'
@@ -160,12 +161,38 @@ export function isLoginForm (html: string): boolean {
   return /name="ACTION"\s+value="PGLOGIN"/.test(html) && html.includes('id="password"')
 }
 
-// Банк показывает причину отказа тут же в форме, отдельного кода ответа нет
+// Observed default prompts inside <span class="logintext"> on online.artsakhbank.am/login.php
+// for lang=2 (EN), lang=1 (AM), and lang=3 (RU)
+const DEFAULT_LOGIN_PROMPT = /^(?:enter your login name and password|մուտքագրեք ձեր մուտքի անունը և գաղտնաբառը|введите ваше имя пользователя и пароль)$/i
+// Client-side validation strings inside setform() on every login.php response
+const CLIENT_VALIDATION_W2TAG = /^(?:login|password) is empty$/i
+
+const normalizeSpace = (value: string): string => value.replace(/\s+/g, ' ').trim()
+
+// Bank renders server-side login rejections inside <span class="logintext"> on login.php.
+// Every login.php also contains client-side setform() validation with w2tag('login is empty'),
+// so check logintext first and skip those static client-side validation messages.
 export function parseLoginError (html: string): string | null {
-  const match = /w2tag\((?:'|")([^'"]{3,200})(?:'|")\)/.exec(html) ??
-    /class="err(?:or)?[^"]*"[^>]*>([^<]{3,200})</.exec(html)
-  const message = match?.[1].replace(/\s+/g, ' ').trim()
-  return message != null && message !== '' ? message : null
+  const $ = cheerio.load(html)
+  $('span.logintext br').replaceWith(' ')
+  for (const element of $('span.logintext').toArray()) {
+    const loginText = normalizeSpace($(element).text())
+    if (loginText.length >= 3 && loginText.length <= 200 && !DEFAULT_LOGIN_PROMPT.test(loginText)) {
+      return loginText
+    }
+  }
+  const errorMatch = /class="err(?:or)?[^"]*"[^>]*>([^<]{3,200})</i.exec(html)
+  const errorText = errorMatch != null ? normalizeSpace(errorMatch[1]) : ''
+  if (errorText !== '') {
+    return errorText
+  }
+  for (const tagMatch of html.matchAll(/w2tag\((?:'|")([^'"]{3,200})(?:'|")\)/g)) {
+    const message = normalizeSpace(tagMatch[1])
+    if (message !== '' && !CLIENT_VALIDATION_W2TAG.test(message)) {
+      return message
+    }
+  }
+  return null
 }
 
 // Отличить неверный пароль от прочих отказов можно только по тексту банка
@@ -173,11 +200,20 @@ const WRONG_CREDENTIALS = /password|parol|login|invalid|incorrect|wrong/i
 // Про блокировку банк тоже пишет со словом «login», и ловить её нужно раньше:
 // иначе пользователю посоветуют проверить пароль, а ему нужно звонить в банк
 const ACCOUNT_LOCKED = /block|lock|заблок|блокир|suspend/i
+// Bank rejects login with '(Send Method not available)Er 12' when the selected OTP channel
+// (SMS/eMail) is disabled on the bank side
+const SEND_METHOD_UNAVAILABLE = /send method not available/i
 
 export function throwLoginError (html: string): never {
   const message = parseLoginError(html)
   if (message == null) {
     throw new InvalidLoginOrPasswordError('Банк не принял логин или пароль. Проверьте их на online.artsakhbank.am.')
+  }
+  if (SEND_METHOD_UNAVAILABLE.test(message)) {
+    throw new InvalidPreferencesError(
+      'Выбранный способ получения одноразового кода недоступен. ' +
+      'Включите SMS или eMail в приложении Artsakhbank либо смените способ в настройках подключения.'
+    )
   }
   if (ACCOUNT_LOCKED.test(message) || !WRONG_CREDENTIALS.test(message)) {
     // Заблокированную учётную запись паролем не чинят, и звать пользователя

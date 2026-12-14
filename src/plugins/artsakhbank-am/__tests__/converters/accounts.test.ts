@@ -25,13 +25,86 @@ describe('счета', () => {
     expect(convertAccounts(ACCOUNTS_GRID)[0].account.balance).toBe(529.63)
   })
 
-  // Остаток счёта — единственное число, которое сходится с суммой операций из
-  // выписки. Поставь сюда карточный, и ZenMoney спишет разницу корректировкой:
-  // банк держит неснижаемый остаток и авторизации, а в выписке их нет
-  it('в остатке даёт счёт, а в доступных средствах — карту', () => {
-    const [{ account }] = convertAccounts(ACCOUNTS_GRID, CARDS_GRID)
-    expect(account.balance).toBe(529.63)
-    expect(account.available).toBe(430.19)
+  // Observed on online.artsakhbank.am (2026-12-14, sanitized projection;
+  // evidence gap: non-balance columns such as c11/c13 and outer HTML wrapper
+  // are omitted). AMD card carries Not diminishing balance c5='5000' and
+  // garbled Armenian c10 ('ϳ') even with lang=2.
+  it('subtracts AMD non-reducible deposit when card status comes in garbled encoding', () => {
+    const accounts = "records: [{ recid: 1,c1: '22300100000010',c8: 'AMD',c3: '544906xxxx1234MasterCard MC STANDARD',c4: '8650.10',c5: '8650.10',c6: '8650.10',c7: '0',c10: 'Operation',c9: 'Free',c12: ''}]"
+    const cards = "columns: [{ field: 'c4', caption: 'Account number'}, { field: 'c5', caption: 'Not diminishing balance'}, { field: 'c6', caption: 'Balance'}, { field: 'c10', caption: 'State'}]\n" +
+      "records: [{ recid: 1,c1: 'MasterCard MC STANDARD',c2: '5449060000001234',c3: 'AMD',c4: '22300100000010',c5: '5000',c6: '3650.1',c10: 'ϳ'}]"
+    expect(convertAccounts(accounts, cards)).toEqual([{
+      accountNumber: '22300100000010',
+      account: {
+        id: '22300100000010',
+        type: AccountType.ccard,
+        title: 'MasterCard MC STANDARD',
+        instrument: 'AMD',
+        balance: 3650.1,
+        available: 3650.1,
+        syncIds: ['22300100000010', '544906****1234']
+      }
+    }])
+  })
+
+  // [model] Synthetic defensive cases: empty c5 leaves account balance intact,
+  // while non-empty malformed c5 throws an ordinary reportable Error instead of
+  // silently inflating the account balance.
+  it('[model] keeps account balance unchanged on empty c5 and throws on malformed non-empty c5', () => {
+    const emptyMinBalance = "records: [{ recid: 1,c1: 'MasterCard MC STANDARD',c2: '5449060000001234',c21: 'CARDHOLDER NAME',c3: 'USD',c4: '22300100000001',c5: '',c6: '430.19',c10: 'Active'}]"
+    expect(convertAccounts(ACCOUNTS_GRID, emptyMinBalance)).toEqual([{
+      accountNumber: '22300100000001',
+      account: {
+        id: '22300100000001',
+        type: AccountType.ccard,
+        title: 'MasterCard MC STANDARD',
+        instrument: 'USD',
+        balance: 529.63,
+        available: 430.19,
+        syncIds: ['22300100000001', '544906****1234']
+      }
+    }])
+
+    for (const invalidMinBalance of ['—', 'Infinity', '0x10', '-10', '1,,2']) {
+      const cards = `records: [{ recid: 1,c1: 'MasterCard MC STANDARD',c2: '5449060000001234',c21: 'CARDHOLDER NAME',c3: 'USD',c4: '22300100000001',c5: '${invalidMinBalance}',c6: '430.19',c10: 'Active'}]`
+      expect(() => convertAccounts(ACCOUNTS_GRID, cards)).toThrow('Unexpected card minimum balance format')
+    }
+  })
+
+  // [model] Synthetic defensive cases: Closed cards are ignored, and Active
+  // takes precedence over other non-Closed statuses on the same account.
+  it('[model] ignores Closed cards and prefers Active card over Blocked card sharing the same account', () => {
+    const closedOnly = `records: [
+      { recid: 1,c1: 'MasterCard OLD',c2: '5449060000000001',c3: 'USD',c4: '22300100000001',c5: '50',c6: '0.00',c10: 'Closed'}
+    ]`
+    expect(convertAccounts(ACCOUNTS_GRID, closedOnly)).toEqual([{
+      accountNumber: '22300100000001',
+      account: {
+        id: '22300100000001',
+        type: AccountType.ccard,
+        title: 'MasterCard MC STANDARD',
+        instrument: 'USD',
+        balance: 529.63,
+        syncIds: ['22300100000001', '544906****1234']
+      }
+    }])
+
+    const blockedRow = "{ recid: 1,c1: 'MasterCard BLOCKED',c2: '5449060000000001',c3: 'USD',c4: '22300100000001',c5: '50',c6: '100.00',c10: 'Blocked'}"
+    const activeRow = "{ recid: 2,c1: 'MasterCard MC STANDARD',c2: '5449060000001234',c3: 'USD',c4: '22300100000001',c5: '10',c6: '430.19',c10: 'Active'}"
+    const expectedActive = [{
+      accountNumber: '22300100000001',
+      account: {
+        id: '22300100000001',
+        type: AccountType.ccard,
+        title: 'MasterCard MC STANDARD',
+        instrument: 'USD',
+        balance: 519.63,
+        available: 430.19,
+        syncIds: ['22300100000001', '544906****1234']
+      }
+    }]
+    expect(convertAccounts(ACCOUNTS_GRID, `records: [${blockedRow}, ${activeRow}]`)).toEqual(expectedActive)
+    expect(convertAccounts(ACCOUNTS_GRID, `records: [${activeRow}, ${blockedRow}]`)).toEqual(expectedActive)
   })
 
   // Закрытая или перевыпущенная карта приходит в гриде с пустым остатком
@@ -193,7 +266,7 @@ records: [
           type: AccountType.ccard,
           title: 'MasterCard MC STANDARD',
           instrument: 'USD',
-          balance: 529.63,
+          balance: 519.63,
           available: 430.19,
           syncIds: ['22300100000001', '544906****1234']
         }
