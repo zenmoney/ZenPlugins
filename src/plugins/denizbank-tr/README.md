@@ -37,8 +37,9 @@ official clients.
    signs in again; any other failure ends the synchronization. Without a valid session a background synchronization
    stops with `UserInteractionError` before the first request.
 2. **Application version.** The start page of the web bank holds `window.versionInfo` (`20261124.5671` at the time of
-   writing). The credentials request sends `JanusIB-<version>-<token>` as `applicationVersion`, with the `token` of
-   the previous step, as the web client does.
+   writing). The plugin reads it in a hidden WebView: the bank's edge filter rejects that document for the application
+   HTTP client and serves it to a browser. The credentials request sends `JanusIB-<version>-<token>` as
+   `applicationVersion`, with the `token` of the previous step, as the web client does.
 3. **Session key.** `POST auth/token` without a session token carries the browser information (`browserAgent`,
    `browserName`, `browserVersion`, `clientDate`, `clientGMT`, `clientTime`, `isMobileBrowser`, `recordTime`,
    `screenResolution`) and `code`, the client id. The answer holds the first session `token` and the `encryptionKey`.
