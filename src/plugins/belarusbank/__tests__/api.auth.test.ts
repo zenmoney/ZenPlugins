@@ -87,6 +87,26 @@ describe('authentication lifecycle [model]', () => {
     expect(mockAuthorize).toHaveBeenCalledWith(false, expect.any(Function))
   })
 
+  it('stops reusing the rejected device login before requesting interactive sign-in', async () => {
+    // Reports 268542 and 270559, build 172. PIN confirmation after successful
+    // preparation. Keep only the request ID (replaced) and rejection fields.
+    const stored = { ...tokens, refreshToken: jwt(1), loginRequest }
+    fetchMock.postOnce('https://mb.asb.by/ibanking/users/auth/login/preparation?loginMode=PIN', { requestId: 'model-request' })
+    fetchMock.postOnce('https://mb.asb.by/ibanking/users/auth/login/model-request', {
+      status: 400, body: { errorInfo: { code: 1010, errorText: 'Пользователь не найден' } }
+    })
+    const persist = jest.fn()
+    const error = new UserInteractionError()
+    mockAuthorize.mockImplementationOnce(async () => {
+      expect(persist).toHaveBeenCalledWith({ ...tokens, refreshToken: stored.refreshToken })
+      throw error
+    })
+    await expect(authenticate(stored, true, persist)).rejects.toBe(error)
+    expect(mockAuthorize).toHaveBeenCalledWith(true, expect.any(Function))
+    await expect(authenticate(persist.mock.calls[0][0], false)).resolves.toEqual(tokens)
+    expect(mockAuthorize).toHaveBeenLastCalledWith(false, expect.any(Function))
+  })
+
   it('keeps the recorded generic PIN failure reportable without starting another login attempt', async () => {
     fetchMock.post('https://mb.asb.by/ibanking/users/auth/login/preparation?loginMode=PIN', unknownPinFailure)
     const error = await authenticate({ ...tokens, refreshToken: jwt(1), loginRequest }, false).catch((error: unknown) => error)

@@ -209,6 +209,9 @@ const authenticateSavedDevice = async (auth: AuthState, loginRequest: LoginReque
     method: 'POST', body: { requestId }, ...authOptions(auth), platformType: 'mobile', retry: false
   })
   if (confirmedRejection(confirmation)) return null
+  // The saved login can also be rejected after a successful PIN preparation.
+  if (confirmation.status === 400 && getOptNumber(confirmation.body, 'errorInfo.code') === 1010 &&
+    getOptString(confirmation.body, 'errorInfo.errorText') === 'Пользователь не найден') return null
   console.assert(confirmation.status >= 200 && confirmation.status < 300, '[auth/hot] Saved-device confirmation failed', {
     status: confirmation.status, errorCode: getAuthErrorCode(confirmation.body)
   })
