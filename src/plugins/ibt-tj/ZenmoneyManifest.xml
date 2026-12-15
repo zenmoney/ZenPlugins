@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <provider>
     <id>ibt-tj</id>
-    <company>0</company>
+    <company>15972</company>
     <codeRequired>true</codeRequired>
     <description>
         Импорт выписки по платёжному счёту Международного банка Таджикистана (IBT) из файла PDF.
