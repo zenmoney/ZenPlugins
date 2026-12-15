@@ -43,9 +43,9 @@ describe('scrape', () => {
 
   it('keeps skipped accounts without loading their history and returns operations of the requested interval', async () => {
     jest.mocked(api.login).mockImplementation(async (_preferences, _stored, persistAuth) => ({ auth, accessToken: 'jwt', persistAuth, sessionRenewals: 0 }))
-    jest.mocked(api.fetchProducts).mockResolvedValue({ accounts, deposits })
+    jest.mocked(api.fetchProducts).mockResolvedValue({ accounts, deposits, customerNames: ['ИВАНОВ ИВАН ИВАНОВИЧ'] })
     jest.mocked(api.fetchTransactions).mockResolvedValue([
-      { transDate: '2026-12-03T09:04:08.868+03:00', transAmount: -250, transCurr: 'BYN', descriptionOperation: 'Пополнение карты', serviceProvider: 'БНБ-Банк', fieldName1: 'Оплата услуги', detailsOperation1: 'Пополнение карты 375290000000', idCheck: 216386884, operType: 'A', ibankGroupId: '2300' },
+      { transDate: '2026-12-03T09:04:08.868+03:00', transAmount: -250, transCurr: 'BYN', descriptionOperation: 'Пополнение карты', serviceProvider: 'БНБ-Банк', addInfo: 'Пополнение карты', idCheck: 216386884, operType: 'A', ibankGroupId: '2300' },
       { transDate: '2026-06-13T23:59:59.000+03:00', transAmount: -50, transCurr: 'BYN', descriptionOperation: 'Списание средств', detailsOperation: 'Покупка товара / получение услуг IB SBS ERIP FIN SERVICES I-B ОПР N6732216740 50.00 BYB дата опер.13\\06\\2026, карта 9..4444', operType: 'A' }
     ])
     const fromDate = new Date('2026-12-01T00:00:00+03:00')
@@ -64,7 +64,7 @@ describe('scrape', () => {
         date: new Date('2026-12-03T09:04:08.868+03:00'),
         movements: [{ id: '216386884', account: { id: 'BY22BELB3014100AB10010226000' }, invoice: null, sum: -250, fee: 0 }],
         merchant: { title: 'БНБ-Банк', city: null, country: null, mcc: null, location: null },
-        comment: 'Пополнение карты 375290000000'
+        comment: 'Пополнение карты'
       }]
     })
   })

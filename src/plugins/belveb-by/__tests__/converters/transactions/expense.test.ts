@@ -3,6 +3,8 @@ import { AccountOrCard, AccountType } from '../../../../../types/zenmoney'
 
 // operations-history records requested with the account IBAN, 2026-12-13, anonymized; see ../../fixtures/provenance.md.
 describe('expense', () => {
+  // fullName of the customer's profile, anonymized as in the records.
+  const customerNames = ['ИВАНОВ ИВАН ИВАНОВИЧ']
   const byn: AccountOrCard = { id: 'BY22BELB3014100AB10010226000', type: AccountType.checking, title: 'Текущий счет BYN', instrument: 'BYN', syncIds: ['BY22BELB3014100AB10010226000'], balance: 0 }
 
   // Monthly fee of the service package, posted from the current account to a bank account.
@@ -25,7 +27,7 @@ describe('expense', () => {
       operType: 'A'
     }]
 
-    expect(convertTransactions(records, byn)).toEqual([{
+    expect(convertTransactions(records, byn, customerNames)).toEqual([{
       hold: false,
       date: new Date('2026-02-16T22:36:19.000+03:00'),
       movements: [{ id: null, account: { id: 'BY22BELB3014100AB10010226000' }, invoice: null, sum: -2, fee: 0 }],
@@ -34,8 +36,8 @@ describe('expense', () => {
     }])
   })
 
-  // ERIP payment (ibankGroupId 2300): provider brand, payment detail labelled by fieldName1, receipt id.
-  it('converts an ERIP payment made in UP Online', () => {
+  // ERIP payment (ibankGroupId 2300): provider brand, payment name (addInfo) without the ERIP personal account (a phone number), receipt id.
+  it('converts an ERIP payment made in UP Online without the personal account', () => {
     const records = [{
       id: 1,
       transDate: '2026-12-03T09:04:08.868+03:00',
@@ -64,12 +66,12 @@ describe('expense', () => {
       personalAccount: '375290000000'
     }]
 
-    expect(convertTransactions(records, byn)).toEqual([{
+    expect(convertTransactions(records, byn, customerNames)).toEqual([{
       hold: null,
       date: new Date('2026-12-03T09:04:08.868+03:00'),
       movements: [{ id: '216386884', account: { id: 'BY22BELB3014100AB10010226000' }, invoice: null, sum: -250, fee: 0 }],
       merchant: { title: 'БНБ-Банк', city: null, country: null, mcc: null, location: null },
-      comment: 'Пополнение карты 375290000000'
+      comment: 'Пополнение карты'
     }])
   })
 })

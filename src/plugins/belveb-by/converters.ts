@@ -1,4 +1,4 @@
-import get, { getArray, getNumber, getOptNumber, getOptString, getString } from '../../types/get'
+import get, { getArray, getNumber, getOptString, getString } from '../../types/get'
 import { AccountOrCard, AccountType, ExtendedTransaction, Merchant, NonParsedMerchant } from '../../types/zenmoney'
 import { AccountPlan } from './models'
 
@@ -74,10 +74,38 @@ const depositCreditPosting = /^зачис\.в деп\./
 const accountToAccountPosting = /^СО СЧ\. [0-9A-Z]{6}-\d{3} НА СЧ\. [0-9A-Z]{6}-\d{3}(.*)$/
 /** `ibankGroupId` of a deposit opening made in UP Online. */
 const DEPOSIT_OPENING = '2410'
+/**
+ * `ibankGroupId` of the observed UP Online service events, which move no money: a card linked to another account
+ * (2450, zero amount) and push notifications turned on (2510, no amount).
+ */
+const SERVICE_EVENTS = ['2450', '2510']
 
 function cleanText (value: string | undefined): string | null {
   const text = value?.replace(/\s+/g, ' ').trim() ?? ''
   return text === '' ? null : text
+}
+
+function escapeRegExp (text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Remove the customer's own name (as in the profile) from posting text: postings of the customer's payments repeat
+ * it (`... БЕЗ НДС <SURNAME NAME PATRONYMIC>`), it adds nothing to the operation and must not reach the logged result.
+ */
+function removeCustomerNames (text: string, customerNames: string[]): string {
+  return customerNames.reduce((result, name) => {
+    const words = name.trim().split(/\s+/).filter(word => word !== '')
+    return words.length > 1 ? result.replace(new RegExp(words.map(escapeRegExp).join('\\s+'), 'gi'), ' ') : result
+  }, text)
+}
+
+/** Optional number field: absent or null is unknown, any other non-number is a changed response. */
+function getOptionalNumber (raw: unknown, key: string): number | undefined {
+  const value = get(raw, key)
+  if (value === undefined || value === null) return undefined
+  console.assert(typeof value === 'number' && Number.isFinite(value), 'Unexpected UP Online number', { key, value })
+  return value as number
 }
 
 /** Operation day printed without a time or zone: local midnight. */
@@ -127,30 +155,30 @@ function postingMerchant (text: string): Merchant | NonParsedMerchant {
 }
 
 /**
- * Convert the `operations-history` records of one current account or deposit (requested with its IBAN). Records
- * without an amount or with a zero amount are service events of UP Online (card settings, push notifications) and
- * move no money.
+ * Convert the `operations-history` records of one current account or deposit (requested with its IBAN).
+ * `customerNames` are the names of the customer's profile. Observed service events without an amount or with a zero
+ * amount are skipped; every other record needs a numeric amount.
  */
-export function convertTransactions (records: unknown[], account: AccountOrCard): ExtendedTransaction[] {
+export function convertTransactions (records: unknown[], account: AccountOrCard, customerNames: string[]): ExtendedTransaction[] {
   const transactions: ExtendedTransaction[] = []
   for (const raw of records) {
-    const transAmount = getOptNumber(raw, 'transAmount')
-    if (transAmount === undefined || transAmount === 0) {
-      console.debug('Skipped UP Online history record without a money movement', { descriptionOperation: get(raw, 'descriptionOperation'), transAmount: get(raw, 'transAmount') })
+    const amount = getOptionalNumber(raw, 'transAmount')
+    if ((amount === undefined || amount === 0) && SERVICE_EVENTS.includes(getOptString(raw, 'ibankGroupId') ?? '')) {
+      console.debug('Skipped UP Online service event', { ibankGroupId: get(raw, 'ibankGroupId'), descriptionOperation: get(raw, 'descriptionOperation') })
       continue
     }
-    transactions.push(convertRecord(raw, assertAmount(transAmount, 'transAmount'), account))
+    transactions.push(convertRecord(raw, getNumber(raw, 'transAmount'), account, customerNames))
   }
   return transactions
 }
 
-function convertRecord (raw: unknown, transAmount: number, account: AccountOrCard): ExtendedTransaction {
+function convertRecord (raw: unknown, transAmount: number, account: AccountOrCard, customerNames: string[]): ExtendedTransaction {
   const transCurr = assertCurrency(getString(raw, 'transCurr'), 'transCurr')
   const transDate = getString(raw, 'transDate')
-  const accAmount = getOptNumber(raw, 'accAmount')
+  const accAmount = getOptionalNumber(raw, 'accAmount')
   const operType = getString(raw, 'operType')
-  const idCheck = getOptNumber(raw, 'idCheck')
-  const feeAmount = getOptNumber(raw, 'feeAmount')
+  const idCheck = getOptionalNumber(raw, 'idCheck')
+  const feeAmount = getOptionalNumber(raw, 'feeAmount')
   if (feeAmount !== undefined && feeAmount !== 0) {
     console.warn('UP Online history record has a fee with unconfirmed semantics; it is not imported separately', { feeAmount, feeCurr: get(raw, 'feeCurr') })
   }
@@ -197,10 +225,8 @@ function convertRecord (raw: unknown, transAmount: number, account: AccountOrCar
     if (serviceProvider !== null && serviceProvider !== cleanText(description)) {
       transaction.merchant = { title: serviceProvider, city: null, country: null, mcc: null, location: null }
     }
-    // `detailsOperation1` is the payment detail labelled by `fieldName1`; without a label it is a technical value.
-    transaction.comment = getOptString(raw, 'fieldName1') !== undefined
-      ? cleanText(getOptString(raw, 'detailsOperation1'))
-      : cleanText(description)
+    // The payment name; `detailsOperation1` repeats it with the ERIP personal account, often a phone number.
+    transaction.comment = cleanText(getOptString(raw, 'addInfo') ?? description)
     if (getOptString(raw, 'ibankGroupId') === DEPOSIT_OPENING) {
       transaction.groupKeys = [depositTransferKey(transDate, Math.abs(transAmount), transCurr)]
     }
@@ -228,7 +254,7 @@ function convertRecord (raw: unknown, transAmount: number, account: AccountOrCar
     transaction.groupKeys = [depositTransferKey(transDate, Math.abs(sum), transCurr)]
     return transaction
   }
-  transaction.comment = cleanText(accountToAccountPosting.exec(details)?.[1] ?? details)
+  transaction.comment = cleanText(removeCustomerNames(accountToAccountPosting.exec(details)?.[1] ?? details, customerNames))
   if (details === conversionPosting) {
     transaction.groupKeys = [`conversion|${transDate}`]
   }

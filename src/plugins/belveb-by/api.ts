@@ -1,8 +1,8 @@
 import forge from 'node-forge'
 import { generateUUID } from '../../common/utils'
 import { ui } from '../../common/ui'
-import { InvalidPreferencesError, UserInteractionError } from '../../errors'
-import get, { getArray, getNumber, getOptBoolean, getOptString, getString } from '../../types/get'
+import { InvalidOtpCodeError, InvalidPreferencesError, UserInteractionError } from '../../errors'
+import get, { getArray, getBoolean, getNumber, getOptBoolean, getOptString, getString } from '../../types/get'
 import { ApiResponse, fetchSsoApi, fetchUpApi, openRedirect, registerCustomerNames } from './fetchApi'
 import { Auth, FetchParams, Preferences } from './models'
 
@@ -106,7 +106,8 @@ async function startSso (entry: OAuthEntry, userUuid: string | null): Promise<{ 
     state: entry.state
   })
   assertOk(params, 'auth/login/params')
-  return { knowsDevicePin: get(params.body, 'correctUser') === true && get(params.body, 'usingPIN') === true }
+  // Observed: `correctUser` and `usingPIN` are both true for a device with a PIN and both false without `userUuid`.
+  return { knowsDevicePin: getBoolean(params.body, 'correctUser') && getBoolean(params.body, 'usingPIN') }
 }
 
 /**
@@ -187,7 +188,7 @@ async function passwordLogin (credentials: Credentials, initialAuth: Auth, persi
   let redirectUri = getOptString(response.body, 'redirectUri')
   if (using2FA) {
     const code = await ui.readLine('Введите код из SMS, отправленного Банком БелВЭБ', { inputType: 'number' })
-    if (code === null || code.trim() === '') throw new Error('UP Online SMS code was not entered')
+    if (code === null || code.trim() === '') throw new InvalidOtpCodeError()
     const sms = await fetchSsoApi('/auth/sms-code', 'POST', { smsCode: Number(code.trim()) })
     assertOk(sms, 'auth/sms-code')
     redirectUri = getOptString(sms.body, 'redirectUri')
@@ -257,7 +258,8 @@ async function fetchPagedList (connection: Connection, path: string): Promise<un
     items.push(...pageItems)
     const pagination = getArray(response.body, 'pagination')[0]
     const next = getNumber(pagination, 'pageOffset') + getNumber(pagination, 'pageSize')
-    if (next >= getNumber(pagination, 'totalObject') || pageItems.length === 0) break
+    if (next >= getNumber(pagination, 'totalObject')) break
+    console.assert(pageItems.length > 0, 'UP Online returned an empty page before the end of the list', { path, offset })
     offset = next
   }
   return items
@@ -266,6 +268,8 @@ async function fetchPagedList (connection: Connection, path: string): Promise<un
 export interface Products {
   accounts: unknown[]
   deposits: unknown[]
+  /** `fullName` and `shortName` of the profile; postings of the customer's own payments repeat them. */
+  customerNames: string[]
 }
 
 /**
@@ -274,10 +278,11 @@ export interface Products {
  * not imported.
  */
 export async function fetchProducts (connection: Connection): Promise<Products> {
-  // The web client loads the profile first; only the customer's names are used, to mask them in history logs.
+  // The web client loads the profile first; only the customer's names are used, to keep them out of logs and comments.
   const profile = await callApi(connection, '/profile/client-profile')
   assertOk(profile, '/profile/client-profile')
-  registerCustomerNames(['fullName', 'shortName'].map(key => getOptString(profile.body, key) ?? '').filter(name => name !== ''))
+  const customerNames = ['fullName', 'shortName'].map(key => getOptString(profile.body, key) ?? '').filter(name => name !== '')
+  registerCustomerNames(customerNames)
   const summary = await callApi(connection, '/products/products')
   assertOk(summary, '/products/products')
   const unsupported = { credits: getArray(summary.body, 'credits').length, preciousMetalAccounts: getArray(summary.body, 'preciousMetalAccounts').length }
@@ -286,7 +291,7 @@ export async function fetchProducts (connection: Connection): Promise<Products> 
   }
   const accounts = await fetchPagedList(connection, '/account/accounts')
   const deposits = await fetchPagedList(connection, '/deposit/deposit')
-  return { accounts, deposits }
+  return { accounts, deposits, customerNames }
 }
 
 function minskDayNumber (date: Date): number {
@@ -330,7 +335,8 @@ export async function fetchTransactions (connection: Connection, fetchParams: Fe
       records.push(...pageRecords)
       const pagination = getArray(response.body, 'pagination')[0]
       const next = getNumber(pagination, 'pageOffset') + getNumber(pagination, 'pageSize')
-      if (next >= getNumber(pagination, 'totalObject') || pageRecords.length === 0) break
+      if (next >= getNumber(pagination, 'totalObject')) break
+      console.assert(pageRecords.length > 0, 'UP Online returned an empty history page before the end', { offset })
       offset = next
     }
   }

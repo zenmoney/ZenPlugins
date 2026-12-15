@@ -4,6 +4,8 @@ import { AccountOrCard, AccountType } from '../../../../../types/zenmoney'
 // operations-history records of the same response without an account filter, 2026-12-11, anonymized; see
 // ../../fixtures/provenance.md. UP Online lists card settings changes as operations without an amount or with zero.
 describe('service event', () => {
+  // fullName of the customer's profile, anonymized as in the records.
+  const customerNames = ['ИВАНОВ ИВАН ИВАНОВИЧ']
   const eur: AccountOrCard = { id: 'BY74BELB3014100AB10040226000', type: AccountType.ccard, title: 'Текущий счет EUR', instrument: 'EUR', syncIds: ['BY74BELB3014100AB10040226000', '**** 2222'], balance: 5091.35 }
 
   it('skips records that move no money', () => {
@@ -52,6 +54,6 @@ describe('service event', () => {
       }
     ]
 
-    expect(convertTransactions(records, eur)).toEqual([])
+    expect(convertTransactions(records, eur, customerNames)).toEqual([])
   })
 })

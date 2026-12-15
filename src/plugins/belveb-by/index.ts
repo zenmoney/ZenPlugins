@@ -17,13 +17,13 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   }, isInBackground)
   await saveCookies()
 
-  const { accounts, deposits } = await fetchProducts(connection)
+  const { accounts, deposits, customerNames } = await fetchProducts(connection)
   const plans = convertAccounts(accounts, deposits)
   console.assert(plans.length > 0, 'UP Online returned no accounts')
   const transactions: ExtendedTransaction[] = []
   for (const { account, fetchParams } of plans) {
     if (ZenMoney.isAccountSkipped(account.id)) continue
-    for (const transaction of convertTransactions(await fetchTransactions(connection, fetchParams, fromDate, toDate ?? undefined), account)) {
+    for (const transaction of convertTransactions(await fetchTransactions(connection, fetchParams, fromDate, toDate ?? undefined), account, customerNames)) {
       if (transaction.date >= fromDate && (toDate == null || transaction.date <= toDate)) transactions.push(transaction)
     }
   }

@@ -1,4 +1,4 @@
-import { UserInteractionError } from '../../../errors'
+import { InvalidOtpCodeError, UserInteractionError } from '../../../errors'
 import { Auth } from '../models'
 
 jest.mock('../fetchApi', () => ({
@@ -135,6 +135,22 @@ describe('login', () => {
         [{ sessionId, userUuid: 'device-uuid', pinHash: createdPin.value, using2FA: true }]
       ]
     })
+  })
+})
+
+describe('SMS code input', () => {
+  // [model] A cancelled, timed out or blank prompt is a missing required OTP; the SMS step is not sent.
+  it('reports a missing SMS code as an OTP error', async () => {
+    jest.mocked(fetchApi.fetchUpApi).mockResolvedValueOnce(sessionExpired)
+    jest.mocked(fetchApi.fetchSsoApi)
+      .mockResolvedValueOnce(unknownDevice)
+      .mockResolvedValueOnce({ status: 200, body: { userUuid: 'device-uuid', phone: '+37529***0000', using2FA: true, newUser: false, userDocRenewStatus: 0, userDocRenewDateTo: null, valid: true } })
+    jest.mocked(fetchApi.openRedirect).mockResolvedValueOnce({ status: 302, location: null })
+    jest.mocked(ui.readLine).mockResolvedValueOnce(null)
+
+    await expect(login(preferences, storedAuth, jest.fn(), false)).rejects.toBeInstanceOf(InvalidOtpCodeError)
+
+    expect(jest.mocked(fetchApi.fetchSsoApi).mock.calls.map(([path]) => path)).toEqual(['/auth/login/params', '/auth/login'])
   })
 })
 

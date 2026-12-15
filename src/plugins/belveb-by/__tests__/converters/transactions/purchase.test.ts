@@ -3,6 +3,8 @@ import { AccountOrCard, AccountType } from '../../../../../types/zenmoney'
 
 // operations-history records requested with the account IBAN, 2026-12-13, anonymized; see ../../fixtures/provenance.md.
 describe('purchase', () => {
+  // fullName of the customer's profile, anonymized as in the records.
+  const customerNames = ['ИВАНОВ ИВАН ИВАНОВИЧ']
   const byn: AccountOrCard = { id: 'BY22BELB3014100AB10010226000', type: AccountType.checking, title: 'Текущий счет BYN', instrument: 'BYN', syncIds: ['BY22BELB3014100AB10010226000'], balance: 0 }
 
   // Card purchase listed as an account posting at 23:59:59 of the posting day; the text has the operation day.
@@ -26,7 +28,7 @@ describe('purchase', () => {
       operType: 'A'
     }]
 
-    expect(convertTransactions(records, byn)).toEqual([{
+    expect(convertTransactions(records, byn, customerNames)).toEqual([{
       hold: false,
       date: new Date(2026, 5, 13),
       movements: [{ id: null, account: { id: 'BY22BELB3014100AB10010226000' }, invoice: null, sum: -50, fee: 0 }],

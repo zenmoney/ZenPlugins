@@ -5,6 +5,8 @@ import { adjustTransactions } from '../../../../../common/transactionGroupHandle
 // Both sides of transfers between the customer's own accounts, from operations-history requested with each account IBAN,
 // 2026-12-13, anonymized; see ../../fixtures/provenance.md. The sum of all records of each account equals its balance.
 describe('transfer between own accounts', () => {
+  // fullName of the customer's profile, anonymized as in the records.
+  const customerNames = ['ИВАНОВ ИВАН ИВАНОВИЧ']
   const usd: AccountOrCard = { id: 'BY89BELB3014100AB10030226000', type: AccountType.ccard, title: 'Текущий счет USD', instrument: 'USD', syncIds: ['BY89BELB3014100AB10030226000', '**** 1111', '**** 3333'], balance: 24986.79 }
   const eur: AccountOrCard = { id: 'BY74BELB3014100AB10040226000', type: AccountType.ccard, title: 'Текущий счет EUR', instrument: 'EUR', syncIds: ['BY74BELB3014100AB10040226000', '**** 2222'], balance: 5091.35 }
   const deposit: AccountOrCard = { id: 'BY51BELB3404100AB10020226000', type: AccountType.checking, title: 'Зручны анл@йн', instrument: 'USD', syncIds: ['BY51BELB3404100AB10020226000'], savings: true, balance: 200 }
@@ -58,7 +60,7 @@ describe('transfer between own accounts', () => {
       cardId: '100000011'
     }]
 
-    const eurRecordsSide = convertTransactions(eurRecords, eur)
+    const eurRecordsSide = convertTransactions(eurRecords, eur, customerNames)
     expect(eurRecordsSide).toEqual([{
       hold: false,
       date: new Date('2026-10-19T18:40:05.000+03:00'),
@@ -67,7 +69,7 @@ describe('transfer between own accounts', () => {
       comment: null,
       groupKeys: ['card-transfer|2026-10-19|BVB PEREVOD SAME CARD|33.97|EUR']
     }])
-    const usdRecordsSide = convertTransactions(usdRecords, usd)
+    const usdRecordsSide = convertTransactions(usdRecords, usd, customerNames)
     expect(usdRecordsSide).toEqual([{
       hold: false,
       date: new Date('2026-10-19T18:40:05.000+03:00'),
@@ -127,7 +129,7 @@ describe('transfer between own accounts', () => {
       operType: 'A'
     }]
 
-    const eurRecordsSide = convertTransactions(eurRecords, eur)
+    const eurRecordsSide = convertTransactions(eurRecords, eur, customerNames)
     expect(eurRecordsSide).toEqual([{
       hold: false,
       date: new Date(2026, 6, 20),
@@ -136,7 +138,7 @@ describe('transfer between own accounts', () => {
       comment: null,
       groupKeys: ['card-transfer|2026-07-20|BVB PEREVOD SAME CARD|32.88|EUR']
     }])
-    const usdRecordsSide = convertTransactions(usdRecords, usd)
+    const usdRecordsSide = convertTransactions(usdRecords, usd, customerNames)
     expect(usdRecordsSide).toEqual([{
       hold: false,
       date: new Date(2026, 6, 20),
@@ -195,7 +197,7 @@ describe('transfer between own accounts', () => {
       operType: 'A'
     }]
 
-    const eurRecordsSide = convertTransactions(eurRecords, eur)
+    const eurRecordsSide = convertTransactions(eurRecords, eur, customerNames)
     expect(eurRecordsSide).toEqual([{
       hold: false,
       date: new Date('2026-06-22T11:20:30.000+03:00'),
@@ -204,7 +206,7 @@ describe('transfer between own accounts', () => {
       comment: 'Перевод между счетами клиента с конверсией, покупкой, продажей иностранной валюты',
       groupKeys: ['conversion|2026-06-22T11:20:30.000+03:00']
     }])
-    const usdRecordsSide = convertTransactions(usdRecords, usd)
+    const usdRecordsSide = convertTransactions(usdRecords, usd, customerNames)
     expect(usdRecordsSide).toEqual([{
       hold: false,
       date: new Date('2026-06-22T11:20:30.000+03:00'),
@@ -269,7 +271,7 @@ describe('transfer between own accounts', () => {
       operType: 'A'
     }]
 
-    const usdRecordsSide = convertTransactions(usdRecords, usd)
+    const usdRecordsSide = convertTransactions(usdRecords, usd, customerNames)
     expect(usdRecordsSide).toEqual([{
       hold: null,
       date: new Date('2026-12-02T15:14:30.742+03:00'),
@@ -278,7 +280,7 @@ describe('transfer between own accounts', () => {
       comment: 'Открытие депозита',
       groupKeys: ['deposit|2026-12-02T15:14:30|200.00|USD']
     }])
-    const depositRecordsSide = convertTransactions(depositRecords, deposit)
+    const depositRecordsSide = convertTransactions(depositRecords, deposit, customerNames)
     expect(depositRecordsSide).toEqual([{
       hold: false,
       date: new Date('2026-12-02T15:14:30.000+03:00'),
