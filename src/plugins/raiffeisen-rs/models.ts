@@ -5,10 +5,12 @@ export interface Auth {
   cookie: string
 }
 
-// Input preferences from schema in preferences.xml
+// Input preferences from schema in preferences.xml.
+// loginMethod and password are absent in connections created before the login method setting existed.
 export interface Preferences {
   login: string
-  password: string
+  loginMethod?: string
+  password?: string
 }
 
 export interface RaiffAccount extends AccountOrCard {

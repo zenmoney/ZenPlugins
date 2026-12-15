@@ -1,15 +1,20 @@
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
 import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
+import { authenticateAndFetchAccounts, parseAuth } from './api'
 import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard, isPrimaryCard } from './converters'
 import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
 import { uniqBy } from 'lodash'
 import { adjustTransactions } from '../../common/transactionGroupHandler'
 
-export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
+export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate, isInBackground }) => {
+  ZenMoney.locale = 'en'
   toDate = toDate ?? new Date()
-  const auth: Auth = await fetchAuthorization(preferences)
+  const saveAuth = (auth: Auth): void => {
+    ZenMoney.setData('auth', auth)
+    ZenMoney.saveData()
+  }
+  const { auth, accounts: fetchedAccounts } = await authenticateAndFetchAccounts(preferences, parseAuth(ZenMoney.getData('auth')), isInBackground, saveAuth)
 
-  const fetchedAccounts = await fetchAllAccounts(auth)
   const accounts: RaiffAccount[] = convertAccounts(fetchedAccounts)
   const transactions: ExtendedTransaction[] = []
 
