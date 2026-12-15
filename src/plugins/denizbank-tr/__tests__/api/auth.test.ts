@@ -10,6 +10,22 @@ type ErrorsModule = typeof import('../../../../errors')
 type DenizBankApi = InstanceType<ApiModule['DenizBankApi']>
 interface Loaded { api: ApiModule['DenizBankApi'], ui: UiModule['ui'], errors: ErrorsModule }
 
+// Model of the hidden browser used to read window.versionInfo. The application HTTP client is rejected by the
+// bank edge filter for that document, so the production path must not fetch it.
+class VersionView {
+  static failure: Error | undefined
+  static version = '20261117.1'
+  private policy: ((navigation: { url: string }) => unknown) | null = null
+  get navigationPolicy (): ((navigation: { url: string }) => unknown) | null { return this.policy }
+  set navigationPolicy (value: ((navigation: { url: string }) => unknown) | null) { this.policy = value }
+  async goto (): Promise<void> {
+    if (VersionView.failure != null) throw VersionView.failure
+  }
+
+  async evaluate (): Promise<string> { return VersionView.version }
+  async close (): Promise<void> {}
+}
+
 const load = (): Loaded => {
   const errors = jest.requireActual<ErrorsModule>('../../../../errors')
   const ui = jest.requireActual<UiModule>('../../../../common/ui').ui
@@ -30,6 +46,7 @@ describe('authentication [model]', () => {
   })
 
   afterEach(() => {
+    VersionView.failure = undefined
     jest.useRealTimers()
     fetchMock.restore()
     jest.restoreAllMocks()
@@ -56,7 +73,7 @@ describe('authentication [model]', () => {
 
   const extensionUrl = 'https://example.com/auth/session-extension'
   const cardsUrl = 'https://example.com/cards?isVirtualDebitCardInclude=true'
-  // The first request of the interactive login: the page that holds the application version.
+  // The bank start page. Interactive login reads its version in a WebView and must not fetch it over HTTP.
   const versionPageUrl = 'https://acikdeniz.denizbank.com/'
   const preferences = { login: 'login', password: 'password' }
   // The session lifetime of two stored reports; the fixed clock of this suite is five minutes after `createdDate`.
@@ -97,15 +114,18 @@ describe('authentication [model]', () => {
   // lifetime has passed; a session is not extended after its lifetime, and the background starts no interaction.
   describe('[model]', () => {
     it.each(unusableSessions)('starts the interactive login in the foreground when %s', async (_case, createdDate, requests) => {
-      // The first request of the interactive login is stopped, and so is any request the flows do not define.
+      // The version page is opened in a WebView and stopped there. An HTTP fetch of that document is a regression.
       const stopped = new Error('Stopped at the application version page')
+      VersionView.failure = stopped
+      global.ZenMoney = { WebView: VersionView } as unknown as typeof ZenMoney
       fetchMock.get(extensionUrl, sessionEnded)
-      fetchMock.mock(versionPageUrl, { throws: stopped })
+      fetchMock.mock(versionPageUrl, { throws: new Error('Version page was fetched over HTTP') })
       fetchMock.mock(/.*/, { throws: new Error('Unexpected network request') })
 
       const failure = await api.login(preferences, false, savedSession(createdDate)).then(() => undefined, (reason: unknown) => reason)
 
       expect(fetchMock.calls(extensionUrl)).toHaveLength(requests)
+      expect(fetchMock.calls(versionPageUrl)).toHaveLength(0)
       expect(failure).toBe(stopped)
     })
 
@@ -649,7 +669,10 @@ describe('second-factor selection in login [model]', () => {
     alert = jest.spyOn(loaded.ui, 'alert').mockResolvedValue(undefined)
     readLine = jest.spyOn(loaded.ui, 'readLine').mockResolvedValue('123456')
     info = jest.spyOn(console, 'info').mockImplementation(() => {})
-    fetchMock.get('https://acikdeniz.denizbank.com/', { body: '<script>window.versionInfo = "20261117.1"</script>' })
+    VersionView.failure = undefined
+    VersionView.version = '20261117.1'
+    global.ZenMoney = { WebView: VersionView } as unknown as typeof ZenMoney
+    fetchMock.get('https://acikdeniz.denizbank.com/', { throws: new Error('Version page was fetched over HTTP') })
     fetchMock.post('https://example.com/auth/token', { token: 'initial-token', encryptionKey })
     fetchMock.patch(pushPollUrl, approvedPush)
     fetchMock.patch(smsVerifyUrl, approvedSms)
@@ -669,6 +692,10 @@ describe('second-factor selection in login [model]', () => {
     const pending = login()
     await new Promise((resolve) => setImmediate(resolve))
     expect(info).toHaveBeenCalledWith('Second-factor authentication type', { secondFactor: 'mobileNotification' })
+    const credentialsBody = fetchMock.lastOptions('https://example.com/auth/token')?.body
+    const applicationVersion = (typeof credentialsBody === 'string' ? JSON.parse(credentialsBody) : credentialsBody).applicationVersion
+    expect(applicationVersion).toBe('JanusIB-20261117.1-initial-token')
+    expect(fetchMock.calls('https://acikdeniz.denizbank.com/')).toHaveLength(0)
     expect(fetchMock.calls(pushOtpUrl)).toHaveLength(1)
     expect(fetchMock.calls(smsOtpUrl)).toHaveLength(0)
     expect(readLine).not.toHaveBeenCalled()

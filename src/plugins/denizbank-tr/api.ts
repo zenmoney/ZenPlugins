@@ -1,6 +1,7 @@
 import crypto from 'crypto-js'
 import qs from 'querystring'
-import { fetch, fetchJson, FetchOptions, FetchResponse } from '../../common/network'
+import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
+import { WebView } from '../../common/webView'
 import { sanitize } from '../../common/sanitize'
 import { ui } from '../../common/ui'
 import { generateUUID } from '../../common/utils'
@@ -276,13 +277,28 @@ export class DenizBankApi {
   }
 
   private async getApplicationVersion (): Promise<string> {
-    const response = await fetch('https://acikdeniz.denizbank.com/', {
-      sanitizeRequestLog: sanitizeLog,
-      sanitizeResponseLog: { headers: { 'set-cookie': true }, body: true }
-    })
-    const version = typeof response.body === 'string' ? response.body.match(/window\.versionInfo\s*=\s*"(\d{8}\.\d+)"/)?.[1] : undefined
-    console.assert(response.ok && version != null, 'Could not determine Janus application version', { status: response.status })
-    return `JanusIB-${String(version)}-`
+    // The bank's edge filter rejects this document for the application HTTP client ("Request Rejected")
+    // and serves it to a browser. A hidden WebView uses the browser stack and does not present the page.
+    const view = new WebView()
+    const origin = 'https://acikdeniz.denizbank.com'
+    try {
+      view.navigationPolicy = WebView.createNavigationPolicy(navigation => {
+        let allowed = false
+        try { allowed = new URL(navigation.url).origin === origin } catch { allowed = false }
+        return allowed ? WebView.NavigationAction.LOAD : WebView.NavigationAction.BLOCK
+      }, {
+        sanitizeRequestLog: { url: true, headers: { authorization: true, cookie: true, 'set-cookie': true, 'x-token': true, referer: true } }
+      })
+      await view.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
+      const version = await view.evaluate(() => {
+        const value = (globalThis as { versionInfo?: unknown }).versionInfo
+        return typeof value === 'string' ? value : ''
+      })
+      console.assert(/^\d{8}\.\d+$/.test(version), 'Could not determine Janus application version')
+      return `JanusIB-${version}-`
+    } finally {
+      try { await view.close() } catch { console.debug('version WebView close failed') }
+    }
   }
 
   private async getCaptcha (session: Session): Promise<{ id: string, captchaByteData: string }> {
