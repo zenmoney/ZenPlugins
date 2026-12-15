@@ -18,6 +18,8 @@ export async function fetchReceipt ({ code, transactionDate, isInBackground }: P
   if (status === 'incorrect') return { status: 'notFound' }
   assert(status === 'success', 'Unexpected MNS receipt result')
   const receipt = convertReceipt(get(result, 'data.message'))
-  assert(receipt.id === code.value, 'Retrieved receipt does not match the requested identifier')
+  // Observed QR codes include lowercase hex. The captured buyer form receipts use uppercase.
+  const sameHex = /^[a-f0-9]{24}$/i.test(code.value) && receipt.id?.toUpperCase() === code.value.toUpperCase()
+  assert(receipt.id === code.value || sameHex, 'Retrieved receipt does not match the requested identifier')
   return { status: 'found', receipt }
 }

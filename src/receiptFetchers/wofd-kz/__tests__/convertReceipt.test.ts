@@ -4,6 +4,98 @@ import source2 from './convertReceipt-02.json'
 import source3 from './convertReceipt-03.json'
 import source4 from './convertReceipt-04.json'
 import wrappedTotal from './convertReceipt-05.json'
+import markedGoods from './convertReceipt-06.json'
+import basketAdjustments from './convertReceipt-07.json'
+
+// Complete public /api/tickets response 0 in report 268263, WOFD build 8.
+test('keeps item tax after a serialized marking code and records the mobile payment', () => {
+  expect(convertReceipt(markedGoods)).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: { date: '2026-12-13', time: '13:40:47' },
+    totalAmount: '5275',
+    merchant: {
+      name: 'ТОО "Ирбис-Жер"',
+      identifiers: [{ value: '210140007182', countryCode: 'KZ', scheme: 'BIN' }],
+      address: 'г.Шымкент, район Туран, ул. Бейбитшилик, д. 64'
+    },
+    items: [
+      {
+        name: 'Коледан 10мл кап 15000МЕ/мл',
+        quantity: '1',
+        unit: 'Дана/Штука',
+        unitPrice: '4490',
+        totalAmount: '4490',
+        adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: '213.81' }]
+      },
+      {
+        name: 'Аскорбиновая к-та 0,25г №200',
+        quantity: '1',
+        unit: 'Дана/Штука',
+        unitPrice: '370',
+        totalAmount: '370',
+        adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: '51.03' }]
+      },
+      {
+        name: 'Аскорбиновая кислота 50мг драже №200',
+        quantity: '1',
+        unit: 'Дана/Штука',
+        unitPrice: '415',
+        totalAmount: '415',
+        adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: '57.24' }]
+      }
+    ],
+    payments: [{ method: 'cashless', name: 'Мобильді/Мобильный', amount: '5275' }]
+  })
+})
+
+// Complete public /api/tickets response 0 in report 268751, WOFD build 8.
+// The three trailing adjustments are summarized again below the payment.
+test('keeps trailing basket surcharges and discount separate from the last product', () => {
+  const items = [
+    ['ЯЙЦО КУРОЧКА РЯБА ОТБОРНОЕ 10ШТ ПОЛИСТИРОЛ', '1', '860', '860'],
+    ['ТОМАТНАЯ ПАСТА ЦИН-КАЗ 198Г Ж/Б', '1', '445', '445'],
+    ['ПАКЕТ НА КАССУ IVI ЗЕЛЕНЫЙ 35Х55СМ', '1', '20', '20'],
+    ['ПАКЕТ НА КАССУ IVI ЗЕЛЕНЫЙ 35Х55СМ', '1', '20', '20'],
+    ['ПОДАРОК НОВОГОДНИЙ ROSHEN СЛАДКИЙ ДОМИК 226Г', '3', '1175', '3525'],
+    ['ПЕРЕЦ КРАСНЫЙ ASYL МОЛОТЫЙ ЧИЛИ 40Г', '1', '160', '160'],
+    ['БАЗИЛИК ASYL 45Г', '1', '310', '310'],
+    ['ПРИПРАВА ОМЕГА КАРРИ 20Г', '1', '110', '110'],
+    ['ПРИПРАВА ОМЕГА КАРРИ 20Г', '1', '110', '110'],
+    ['ПРИПРАВА ОМЕГА КАРРИ 20Г', '1', '110', '110'],
+    ['ОВОЩ ЛУК РЕПЧАТЫЙ ВЕС', '1.49', '204', '303.96'],
+    ['ОВОЩ МОРКОВЬ ВЕС', '1.43', '205', '293.15'],
+    ['ПЕЛЬМЕНИ МАКС.РАЗМАХ ГОВЯЖЬИ ЛЮКС 800ГР', '1', '2665', '2665'],
+    ['СМЕТАНА PRESIDENT 15% 380Г Ф/П', '1', '575', '575'],
+    ['СМЕСЬ ХЛОПЬЕВ DAVYCH 3 ЗЛАКА 400Г М/У', '1', '325', '325'],
+    ['СМЕСЬ ХЛОПЬЕВ DAVYCH 3 ЗЛАКА 400Г М/У', '1', '325', '325'],
+    ['МОЛОКО МОЛОЧНАЯ ДЕРЕВНЯ 3,2% У/П 900Г Ф/П', '1', '410', '410'],
+    ['МЯСО ПТИЦЫ КУС-ВКУС БЕДРО ЦБ ОХЛ ПОДЛОЖКА', '0.955', '2245', '2143.98'],
+    ['ПОЛОТЕНЦА БУМАЖНЫЕ SOFFIONE GRANDE 2-СЛОЙНЫЕ 1 ШТ', '2', '1239', '2478']
+  ]
+  expect(convertReceipt(basketAdjustments)).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: { date: '2026-12-13', time: '16:48:59' },
+    totalAmount: '15189',
+    merchant: {
+      name: 'ТОО "IVI EXPRESS"',
+      identifiers: [{ value: '250340011472', countryCode: 'KZ', scheme: 'BIN' }],
+      address: 'г.Астана, район Сарыарка, ул. Шабал Бейсековой, зд. 3'
+    },
+    items: items.map(([name, quantity, unitPrice, totalAmount]) => ({
+      name, quantity, unit: 'Дана/Штука', unitPrice, totalAmount, adjustments: []
+    })),
+    adjustments: [
+      { kind: 'surcharge', name: 'Наценка', amount: '0.04' },
+      { kind: 'surcharge', name: 'Наценка', amount: '0.02' },
+      { kind: 'discount', name: 'Скидка', amount: '-0.15' }
+    ],
+    payments: [{ method: 'card', amount: '15189' }]
+  })
+})
 
 // Complete public /api/tickets response 0 in report 233398, WOFD build 5.
 test('keeps item taxes after GTIN and NTIN rows and reads the repeated address once', () => {

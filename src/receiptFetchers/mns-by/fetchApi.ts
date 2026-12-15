@@ -41,7 +41,11 @@ export async function fetchReceiptResponse (uid: string, date: string): Promise<
       const target = new URL(url)
       const isCaptcha = target.origin === 'https://www.google.com' && target.pathname.startsWith('/recaptcha/')
       return target.origin === origin || isCaptcha ? WebView.NavigationAction.LOAD : WebView.NavigationAction.BLOCK
-    }, { log: false })
+    }, {
+      sanitizeRequestLog: {
+        headers: { Authorization: true, Cookie: true, 'Set-Cookie': true, Referer: true }
+      }
+    })
     await page.exposeFunction(bridge, (value: unknown) => {
       const setupError = get(value, 'setupError')
       if (typeof setupError === 'string') reject(new Error(setupError))
@@ -68,7 +72,7 @@ export async function fetchReceiptResponse (uid: string, date: string): Promise<
     await page.addInitScript(installForm, { origin, uid, date, bridge })
     const loadForm = async (): Promise<void> => {
       const ready = new Promise<void>(resolve => { markReady = resolve })
-      await page.goto(origin + '/', { waitUntil: 'load', log: false })
+      await page.goto(origin + '/', { waitUntil: 'load' })
       if (await page.url() !== origin + '/') throw new Error('Unexpected MNS receipt page')
       await Promise.race([ready, result])
     }

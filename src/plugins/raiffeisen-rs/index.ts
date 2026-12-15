@@ -1,7 +1,7 @@
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
-import { fetchAccountTransactions, fetchAllCards, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
+import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
 import { authenticateAndFetchAccounts, parseAuth } from './api'
-import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard } from './converters'
+import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard, isPrimaryCard } from './converters'
 import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
 import { uniqBy } from 'lodash'
 import { adjustTransactions } from '../../common/transactionGroupHandler'
@@ -42,6 +42,9 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   const cards = uniqBy(await fetchAllCards(auth), card => card.CardID)
   const creditCards: CreditCard[] = []
   for (const card of cards) {
+    if (!isPrimaryCard(card)) {
+      continue
+    }
     const balances = await fetchCardBalances(card.CardID, card.CardType, auth)
     if (isCreditCard(card)) {
       assert(balances.length === 1, 'unexpected credit card balances count', balances.length)

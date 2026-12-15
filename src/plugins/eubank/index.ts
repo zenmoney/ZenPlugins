@@ -7,7 +7,6 @@ export const scrape = createStatementScraper({
   manifest,
   parseDocument,
   parseStatements,
-  howTo: 'eubank',
   emptySelection: 'Выберите один или несколько файлов в формате .pdf',
   unrecognizedFile: 'Похоже, это не выписка Евразийского Банка'
 })

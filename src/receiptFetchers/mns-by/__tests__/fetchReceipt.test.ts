@@ -18,6 +18,7 @@ beforeEach(() => {
   constructWebView.mockReset()
   Object.assign(globalThis, { ZenMoney: { locale: 'en', WebView: constructWebView } })
 })
+afterEach(() => { jest.restoreAllMocks() })
 
 test('[model] without a transaction date the provider makes no lookup', async () => {
   await expect(fetchReceipt({ ...args, transactionDate: undefined })).resolves.toEqual({ status: 'notApplicable' })
@@ -37,6 +38,7 @@ test.each([
   { outcome: 'spamFlood', scenario: 'closes the form and asks to retry later after manual verification hits the request limit' },
   { outcome: 'manualDenied', scenario: 'closes the form and asks to retry later when manual verification is also rejected' }
 ])('$scenario', async ({ outcome }) => {
+  const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
   const needsInteraction = outcome !== 'accepted' && outcome !== 'authRequired'
   const url = 'https://ch.info-center.by/'
   const documents: JSDOM[] = []
@@ -105,7 +107,16 @@ test.each([
     addInitScript: jest.fn(async (fn: Function, input: object) => {
       initScript = `(${fn.toString()})(${JSON.stringify(input)})`
     }),
-    goto: jest.fn(async () => await load()),
+    goto: jest.fn(async () => {
+      // Keep diagnostic query parameters visible while masking session headers.
+      await policy?.({
+        url: url + '?requestId=42',
+        method: 'GET',
+        source: 'webView',
+        headers: { Cookie: 'sid=secret', Authorization: 'Bearer secret', Referer: url + '?sid=secret', Accept: 'text/html' }
+      })
+      await load()
+    }),
     url: jest.fn(async () => url),
     show: jest.fn(async () => {
       expect(runComponentAction).toHaveBeenCalledTimes(1)
@@ -137,6 +148,16 @@ test.each([
     expect(page.show).toHaveBeenCalledTimes(needsInteraction ? 1 : 0)
     expect(runComponentAction).toHaveBeenCalledTimes(needsInteraction ? 2 : 1)
     expect(page.close).toHaveBeenCalledTimes(1)
+    // Only the shared WebView logger emits requests, including on manual retries.
+    expect(debug).toHaveBeenCalledTimes(documents.length)
+    expect(debug).toHaveBeenCalledWith('request', expect.objectContaining({
+      id: expect.any(String),
+      source: 'webView',
+      method: 'GET',
+      url: url + '?requestId=42',
+      headers: expect.objectContaining({ Accept: 'text/html' })
+    }))
+    expect(JSON.stringify(debug.mock.calls)).not.toMatch(/secret|checkReceipt|positions/i)
   } finally {
     for (const dom of documents) dom.window.close()
   }

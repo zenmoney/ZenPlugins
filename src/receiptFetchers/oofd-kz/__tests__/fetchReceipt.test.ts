@@ -1,8 +1,8 @@
+import { X509Certificate } from 'crypto'
 import fetchMock from 'fetch-mock'
 import { fetchReceipt } from '../api'
-import { GOGETSSL_RSA_DV_CA } from '../certificates'
 
-const trustCertificates = jest.fn()
+const trustCertificates: jest.MockedFunction<typeof ZenMoney.trustCertificates> = jest.fn()
 beforeEach(() => { Object.assign(globalThis, { ZenMoney: { trustCertificates } }) })
 afterEach(() => { fetchMock.restore(); jest.clearAllMocks() })
 
@@ -17,8 +17,12 @@ const lookupUrl = `${origin}/api/consumer-proxy/api/tickets/get-by-url?${query}`
 test('looks up a receipt after OOFD redirects to the localized form', async () => {
   const data = { ticket: { totalSum: 1600 } }
   fetchMock.getOnce(code, () => {
-    // Build 9 reports 233367, 235263, 235496 and 236479 failed at the first TLS handshake.
-    expect(trustCertificates).toHaveBeenCalledWith([GOGETSSL_RSA_DV_CA])
+    // Reports 257252 (build 10) and 269934 (build 11) failed on this handshake.
+    // Fingerprint of the issuer verified against the live leaf on 2026-12-14.
+    const certificates = trustCertificates.mock.calls.flatMap(([certs]) => certs)
+    expect(certificates.map(pem => new X509Certificate(pem).fingerprint256)).toContain(
+      'B5:28:67:96:DA:DF:16:52:1D:E4:17:72:AB:2F:DB:58:18:72:99:71:B5:27:47:21:14:6C:6E:81:72:BE:FE:07'
+    )
     return { __redirectUrl: landingUrl }
   })
   fetchMock.getOnce(lookupUrl, { body: data })

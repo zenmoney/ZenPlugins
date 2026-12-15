@@ -1,5 +1,5 @@
 import get from '../../types/get'
-import type { Receipt, ReceiptItem } from '../../types/receiptFetcher'
+import type { Receipt, ReceiptAdjustment, ReceiptItem, ReceiptPayment } from '../../types/receiptFetcher'
 import { add, decimal, divideExact, subtract } from '../../common/decimal'
 import { assertReceipt, optional } from '../../common/receiptFetcher/receipt'
 
@@ -16,13 +16,29 @@ export function convertReceipt (source: unknown): Receipt {
   const date = lines.join('\n').match(/УАҚЫТЫ\/ВРЕМЯ: (\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2}:\d{2})/)
   const total = lines.slice(end + 1).join('\n').match(/^БАРЛЫҒЫ\/ИТОГО:[ \t]*\n?([^\n]+₸)$/m)
   assert(start > 0 && end > start && tinIndex > 0 && date !== null && total !== null, 'Incomplete WOFD receipt')
+  // Only the trailing pairs describe basket effects. Item rounding has its own label and tax.
+  const adjustments: ReceiptAdjustment[] = []
+  let itemsEnd = end
+  while (itemsEnd > start + 2) {
+    const row = lines[itemsEnd - 1].match(/^(Наценка|Скидка)\s+([\d\s,]+)₸$/)
+    if (row === null) break
+    const discount = row[1] === 'Скидка'
+    assert(lines[itemsEnd - 2] === (discount ? 'ЖЕҢІЛДІК/СКИДКА' : 'ҮСТЕМЕ БАҒА/НАЦЕНКА'), 'Unexpected WOFD basket adjustment')
+    const amount = number(row[2])
+    adjustments.unshift({ kind: discount ? 'discount' : 'surcharge', name: row[1], amount: discount ? subtract('0', amount) : amount })
+    itemsEnd -= 2
+  }
   const items: ReceiptItem[] = []
   let names: string[] = []
   let item: ReceiptItem | undefined
   let roundingSign: string | undefined
   let taxSign: string | undefined
-  for (const line of lines.slice(start + 1, end)) {
+  for (let i = start + 1; i < itemsEnd; i++) {
+    const line = lines[i]
     if (line === '' || line.startsWith('NTIN:') || /^GTIN:\s+\d+$/.test(line)) continue
+    // A serialized marking code repeats the following GTIN between identifiers 01 and 21.
+    const marking = line.match(/^01(\d{14})21[A-Za-z0-9]+$/)
+    if (item !== undefined && names.length === 0 && marking !== null && lines[i + 1] === 'GTIN: ' + marking[1]) continue
     const quote = line.match(/^([\d,]+) \((.+?)\) x ([\d\s,]+)₸\s*= ([\d\s,]+)₸$/)
     if (quote !== null) {
       assert(names.length > 0 && roundingSign === undefined && taxSign === undefined, 'Missing WOFD item name')
@@ -71,6 +87,11 @@ export function convertReceipt (source: unknown): Receipt {
   const addressEnd = lines.findIndex((line, i) => i > addressStart && line.startsWith('ФДО:'))
   // Some tickets print the same complete address twice before the OFD details.
   const address = addressStart < 0 || addressEnd < 0 ? undefined : lines.slice(addressStart, addressEnd).join(' ').replace(/^(.+) \1$/, '$1')
+  const payments: ReceiptPayment[] = []
+  for (const line of lines.slice(end)) {
+    if (line.startsWith('Банк картасы/Банковская карта:')) payments.push({ method: 'card', amount: number(line.split(':')[1]) })
+    if (line.startsWith('Мобильді/Мобильный:')) payments.push({ method: 'cashless', name: 'Мобильді/Мобильный', amount: number(line.split(':')[1]) })
+  }
   const receipt: Receipt = {
     completeness: 'full',
     currency: 'KZT',
@@ -79,7 +100,8 @@ export function convertReceipt (source: unknown): Receipt {
     totalAmount: number(total[1]),
     merchant: { name: lines.slice(0, tinIndex).join(' '), identifiers: [{ value: lines[tinIndex].replace('БСН/БИН ', ''), countryCode: 'KZ', scheme: 'BIN' }], ...optional('address', address) },
     items,
-    payments: lines.slice(end).filter(line => line.startsWith('Банк картасы/Банковская карта:')).map(line => ({ method: 'card', amount: number(line.split(':')[1]) }))
+    ...optional('adjustments', adjustments.length > 0 ? adjustments : undefined),
+    payments
   }
   assertReceipt(receipt)
   return receipt

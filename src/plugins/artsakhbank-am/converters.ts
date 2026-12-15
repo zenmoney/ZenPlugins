@@ -24,11 +24,20 @@ const ACCOUNT_FIELD = {
   state: 'c9'
 }
 
-// Колонки грида на странице карт. Банк держит там остаток с учётом
-// авторизованных, но ещё не проведённых операций и неснижаемого остатка
+// Card grid columns. c5 is 'Not diminishing balance' (non-reducible card deposit),
+// c6 is 'Balance' (account balance minus c5 and pending holds),
+// c10 is 'State' ('Active', 'Closed', etc.).
 const CARD_FIELD = {
   accountNumber: 'c4',
-  balance: 'c6'
+  minBalance: 'c5',
+  balance: 'c6',
+  status: 'c10'
+}
+
+interface CardBalanceInfo {
+  available: number
+  minBalance: number
+  isActive: boolean
 }
 
 // Записи лежат в объекте w2ui как javascript, а не json: ключи без кавычек,
@@ -59,28 +68,67 @@ export function convertAccounts (html: string, cardsHtml = ''): ConvertResult[] 
     .map(record => convertAccount(record, cardBalances))
 }
 
-// Остаток по счёту и остаток по карте расходятся на две величины: банк держит
-// неснижаемый остаток (в гриде карт это своя колонка) и уже учитывает
-// авторизации, которых в выписке нет — она отдаёт только проведённое
-function parseCardBalances (cardsHtml: string): Record<string, number> {
-  const balances: Record<string, number> = {}
+// Account balance and card balance differ by two amounts: the bank holds a
+// constant non-reducible minimum balance (c5) and pending card authorizations
+// (reflected in c6, absent from settled statements).
+function parseCardBalances (cardsHtml: string): Record<string, CardBalanceInfo> {
+  const balances: Record<string, CardBalanceInfo> = {}
   for (const card of parseGridRecords(cardsHtml)) {
     const accountNumber = card[CARD_FIELD.accountNumber] ?? ''
     const balance = (card[CARD_FIELD.balance] ?? '').trim()
-    // Карта без остатка (закрытая, перевыпущенная) не должна ронять всю
-    // синхронизацию: доступные средства просто останутся неизвестными
-    if (accountNumber !== '' && balance !== '' && !(accountNumber in balances)) {
-      balances[accountNumber] = parseDecimal(balance)
+    // Closed or reissued cards come with an empty balance and must not break sync
+    if (accountNumber === '' || balance === '') {
+      continue
+    }
+    const status = (card[CARD_FIELD.status] ?? '').trim().toLowerCase()
+    if (status === 'closed') {
+      continue
+    }
+    const isActive = status === 'active'
+    const existing = balances[accountNumber]
+    if (existing != null && (existing.isActive || !isActive)) {
+      continue
+    }
+    balances[accountNumber] = {
+      available: parseDecimal(balance),
+      minBalance: parseOptionalMinBalance(card[CARD_FIELD.minBalance]),
+      isActive
     }
   }
   return balances
 }
 
-function convertAccount (record: Record<string, string>, cardBalances: Record<string, number>): ConvertResult {
+const POSITIVE_DECIMAL = /^(?:\d+|\d{1,3}(?:[,\s]\d{3})+)(?:\.\d+)?$/
+
+function parseOptionalMinBalance (value?: string): number {
+  const trimmed = (value ?? '').trim()
+  if (trimmed === '') {
+    return 0
+  }
+  if (!POSITIVE_DECIMAL.test(trimmed)) {
+    throw new Error('Unexpected card minimum balance format')
+  }
+  const parsed = Number(trimmed.replace(/[\s,]/g, ''))
+  if (!Number.isFinite(parsed)) {
+    throw new Error('Unexpected card minimum balance format')
+  }
+  return parsed
+}
+
+function convertAccount (record: Record<string, string>, cardBalances: Record<string, CardBalanceInfo>): ConvertResult {
   const accountNumber = record[ACCOUNT_FIELD.number]
   const instrument = record[ACCOUNT_FIELD.currency] ?? ''
   const card = record[ACCOUNT_FIELD.card] ?? ''
   const cardNumber = parseCardNumber(card)
+  const cardBalance = cardBalances[accountNumber]
+  const accountBalance = parseDecimal(record[ACCOUNT_FIELD.balance])
+  const minBalance = cardBalance?.minBalance ?? 0
+  // Subtract only the constant non-reducible card deposit (c5) from the account
+  // balance: it keeps statement totals aligned without hold-driven drift, while
+  // matching the spendable balance shown in the bank app when no holds are pending.
+  const balance = minBalance !== 0
+    ? Math.round((accountBalance - minBalance) * 100) / 100
+    : accountBalance
 
   return {
     accountNumber,
@@ -90,11 +138,8 @@ function convertAccount (record: Record<string, string>, cardBalances: Record<st
       type: card !== '' ? AccountType.ccard : AccountType.checking,
       title: getTitle(card, accountNumber, instrument),
       instrument: parseInstrument(instrument),
-      // В balance идёт остаток счёта: только он сходится с суммой операций из
-      // выписки, а разницу ZenMoney иначе припишет корректировкой. Доступные
-      // средства банк считает по карте — их человек и видит в приложении
-      balance: parseDecimal(record[ACCOUNT_FIELD.balance]),
-      available: cardBalances[accountNumber],
+      balance,
+      available: cardBalance?.available,
       syncIds: cardNumber != null ? [accountNumber, cardNumber] : [accountNumber]
     }
   }

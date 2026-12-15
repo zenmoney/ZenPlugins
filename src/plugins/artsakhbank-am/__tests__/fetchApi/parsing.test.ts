@@ -1,5 +1,5 @@
 import { buildMultipartBody, isLoginForm, parseAutoSubmitForm, parseCsrfToken, parseLoginError, parseSessionContext, throwLoginError } from '../../fetchApi'
-import { BankMessageError, InvalidLoginOrPasswordError } from '../../../../errors'
+import { BankMessageError, InvalidLoginOrPasswordError, InvalidPreferencesError } from '../../../../errors'
 import { AUTO_SUBMIT_PAGE } from '../../__fixtures__/autoSubmitPage'
 import { MAIN_PAGE } from '../../__fixtures__/mainPage'
 import { LOGIN_PAGE } from '../../__fixtures__/loginPage'
@@ -29,6 +29,33 @@ describe('разбор страницы входа', () => {
 
   it('возвращает null, когда банк ничего не написал', () => {
     expect(parseLoginError(LOGIN_PAGE)).toBeNull()
+  })
+
+  // [model] Synthetic defensive cases: nested tags and whitespace-only placeholders
+  // inside span.logintext must not hide or break the error text.
+  it('[model] strips deeply nested tags including spans inside logintext error message', () => {
+    const html = '<span class="logintext"><span class="outer"><span class="icon"></span><b>Error:</b><br>Try again later</span></span>'
+    expect(parseLoginError(html)).toBe('Error: Try again later')
+  })
+
+  it('[model] skips whitespace-entity logintext placeholders and reads subsequent error block', () => {
+    expect(parseLoginError('<span class="logintext">&nbsp;</span><span class="logintext">&#160;</span>')).toBeNull()
+    const html = '<span class="logintext">&nbsp;</span>' +
+      '<span class="logintext">&#160;</span>' +
+      '<span class="logintext">(Send Method not available)Er 12</span>'
+    expect(parseLoginError(html)).toBe('(Send Method not available)Er 12')
+  })
+
+  // Observed default prompts on online.artsakhbank.am/login.php (2026-12-14)
+  // for lang=2 (EN), lang=1 (AM), and lang=3 (RU), plus static setform() w2tag validation.
+  // Evidence gap: tested on minimal HTML fragments rather than full login.php captures;
+  // the negative Russian error string below is synthetic ([model]).
+  it('ignores default logintext prompts in EN, RU, and AM without dropping RU error messages', () => {
+    const script = "<script>function setform(){ if (l == '') { $('#login').w2tag('login is empty'); } if (p == '') { $('#password').w2tag('password is empty'); } }</script>"
+    expect(parseLoginError(`${script}<span class="logintext">Enter your login name and password</span>`)).toBeNull()
+    expect(parseLoginError(`${script}<span class="logintext">Введите ваше имя пользователя и пароль</span>`)).toBeNull()
+    expect(parseLoginError(`${script}<span class="logintext">Մուտքագրեք ձեր մուտքի անունը և գաղտնաբառը</span>`)).toBeNull()
+    expect(parseLoginError(`${script}<span class="logintext">Введите правильный пароль</span>`)).toBe('Введите правильный пароль')
   })
 })
 
@@ -103,6 +130,19 @@ describe('причина отказа во входе', () => {
   // совет проверить пароль тут вреден, лишние попытки входа продлят блокировку
   it('блокировку не путает с неверным паролем, даже если банк пишет «login»', () => {
     expect(() => throwLoginError(withMessage('Login is blocked, contact the bank'))).toThrow(BankMessageError)
+  })
+
+  it('reports unavailable OTP channel as exact InvalidPreferencesError even without Er 12 code', () => {
+    const html = '<span class="logintext">Send Method not available</span>'
+    let thrown: unknown
+    try {
+      throwLoginError(html)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({
+      constructor: InvalidPreferencesError
+    })
   })
 
   it('без объяснений банка остаётся на проверке логина и пароля', () => {

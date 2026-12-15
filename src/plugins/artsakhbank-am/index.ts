@@ -7,6 +7,7 @@ import { fetchStatementXls, formatBankDate, parseExportUid } from './fetchApi'
 import { Preferences } from './models'
 
 export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate, isInBackground }) => {
+  ZenMoney.locale = 'ru'
   // Обе страницы приходят из входа: банк отдаёт грид только при первой
   // загрузке, а на повторный запрос вернёт пустую форму
   const { session, accountsPage, cardsPage } = await login(preferences, isInBackground)
