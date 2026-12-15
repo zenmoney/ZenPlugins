@@ -13,7 +13,8 @@ interface LoyaltyData {
 
 // Eligibility follows appendix 1 of the Vzaimno rules effective 2026-12-01.
 // The products endpoint may expose the 1-2-3 product only through its artwork.
-const eligibleCardName = /(?:^|[^\p{L}\p{N}])(?:1[-–‑]2[-–‑]3|один[-–‑]два[-–‑]три|premier|pandacard)(?:$|[^\p{L}\p{N}])/iu
+// The Zenmoney Android engine rejects Unicode property escapes (\p{L}), so word boundaries list Latin, Russian and Belarusian letters.
+const eligibleCardName = /(?:^|[^0-9a-zа-яёіў])(?:1[-–‑]2[-–‑]3|один[-–‑]два[-–‑]три|premier|pandacard)(?:$|[^0-9a-zа-яёіў])/i
 const cardArtwork = /\/card\/1_2_3_(?:mastercard_n_horizontal_small|mastercard_horizontal_big)$/
 const minskOffsetMs = 3 * 60 * 60 * 1000
 const inactiveStatuses = new Set(['NEW', 'CLOSED', 'ACCOUNT_NOT_FOUND'])
