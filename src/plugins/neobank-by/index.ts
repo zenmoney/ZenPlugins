@@ -1,6 +1,6 @@
 import { adjustTransactions } from '../../common/transactionGroupHandler'
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
-import { createDeviceUdid, fetchAccounts, fetchTransactions, login, parseDeviceUdid } from './api'
+import { createDeviceUdid, fetchAccounts, fetchTransactions, parseDeviceUdid } from './api'
 import { convertAccounts, convertTransactions, mergeOwnTransfers } from './converters'
 import { Preferences } from './models'
 
@@ -13,8 +13,10 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     ZenMoney.setData('deviceUdid', deviceUdid)
     ZenMoney.saveData()
   }
-  const session = await login(preferences, deviceUdid)
-  const { overview, balances } = await fetchAccounts(session)
+  const { session, overview, balances } = await fetchAccounts(preferences, deviceUdid, ZenMoney.getData('session'), session => {
+    ZenMoney.setData('session', session)
+    ZenMoney.saveData()
+  })
   const plans = convertAccounts(overview, balances)
   console.assert(plans.length > 0, 'Neobank returned no supported accounts')
   const transactions: ExtendedTransaction[] = []

@@ -1,6 +1,7 @@
 import { AccountType } from '../../../types/zenmoney'
+import { Session } from '../models'
 
-jest.mock('../api', () => ({ ...jest.requireActual('../api'), login: jest.fn(), fetchAccounts: jest.fn(), fetchTransactions: jest.fn() }))
+jest.mock('../api', () => ({ ...jest.requireActual('../api'), fetchAccounts: jest.fn(), fetchTransactions: jest.fn() }))
 const api: typeof import('../api') = jest.requireMock('../api')
 const { scrape }: typeof import('../index') = jest.requireActual('../index')
 
@@ -46,18 +47,20 @@ const cardOperations = [
 describe('Neobank entrypoint', () => {
   const preferences = { login: 'ivanov2026', password: 'fixture-password' }
   const fromDate = new Date('2026-06-01T00:00:00.000+03:00')
-  const session = { token: 'fixture-session-token' }
+  const session: Session = { token: 'fixture-session-token' }
+  const deviceUdid = '0123abcd-4567-89ab-cdef-0123456789ab'
   const previousHost = Object.getOwnPropertyDescriptor(global, 'ZenMoney')
+  const stored: Record<string, unknown> = {}
   const setData = jest.fn()
   const saveData = jest.fn()
-  const getData = jest.fn()
   const isAccountSkipped = jest.fn()
 
   beforeEach(() => {
-    Object.defineProperty(global, 'ZenMoney', { value: { getData, setData, saveData, isAccountSkipped, locale: '' }, configurable: true })
+    for (const key of Object.keys(stored)) Reflect.deleteProperty(stored, key)
+    Object.defineProperty(global, 'ZenMoney', { value: { getData: (key: string) => stored[key], setData, saveData, isAccountSkipped, locale: '' }, configurable: true })
+    setData.mockImplementation((key: string, value: unknown) => { stored[key] = value })
     isAccountSkipped.mockReturnValue(false)
-    jest.mocked(api.login).mockResolvedValue(session)
-    jest.mocked(api.fetchAccounts).mockResolvedValue({ overview, balances })
+    jest.mocked(api.fetchAccounts).mockResolvedValue({ session, overview, balances })
     jest.mocked(api.fetchTransactions).mockImplementation(async (_session, fetchParams) => fetchParams.kind === 'card' ? cardOperations : currentOperations)
   })
 
@@ -69,7 +72,8 @@ describe('Neobank entrypoint', () => {
 
   // The `Дополнительный взнос` of 2026-05-18 is before `fromDate`: statements may return operations outside the interval.
   it('returns the accounts with their history from the start date and merges transfers between them', async () => {
-    getData.mockReturnValue('0123abcd-4567-89ab-cdef-0123456789ab')
+    stored.deviceUdid = deviceUdid
+    stored.session = session
 
     expect(await scrape({ preferences, fromDate, isFirstRun: false, isInBackground: true })).toEqual({
       accounts: [
@@ -87,7 +91,7 @@ describe('Neobank entrypoint', () => {
         comment: null
       }]
     })
-    expect(jest.mocked(api.login).mock.calls).toEqual([[preferences, '0123abcd-4567-89ab-cdef-0123456789ab']])
+    expect(jest.mocked(api.fetchAccounts).mock.calls).toEqual([[preferences, deviceUdid, session, expect.any(Function)]])
     expect(jest.mocked(api.fetchTransactions).mock.calls).toEqual([
       [session, { kind: 'card', internalAccountId: '4002222222222', currencyCode: '933', accountType: '1' }, fromDate, undefined],
       [session, { kind: 'current', internalAccountId: '200033333333', currencyCode: '933', accountType: '5' }, fromDate, undefined]
@@ -95,24 +99,37 @@ describe('Neobank entrypoint', () => {
     expect([setData.mock.calls, ZenMoney.locale]).toEqual([[], 'ru'])
   })
 
-  it('saves a new device identifier before logging in', async () => {
-    getData.mockReturnValue(undefined)
-    jest.mocked(api.login).mockImplementation(async () => {
+  it('saves a new device identifier before the accounts are requested', async () => {
+    jest.mocked(api.fetchAccounts).mockImplementation(async () => {
       expect(saveData).toHaveBeenCalledTimes(1)
-      return session
+      return { session, overview, balances }
     })
 
     await scrape({ preferences, fromDate, isFirstRun: true, isInBackground: false })
 
-    const deviceUdid = setData.mock.calls[0][1]
-    expect(setData.mock.calls).toEqual([['deviceUdid', deviceUdid]])
-    expect(deviceUdid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-    expect(jest.mocked(api.login).mock.calls).toEqual([[preferences, deviceUdid]])
+    const created = stored.deviceUdid
+    expect(setData.mock.calls).toEqual([['deviceUdid', created]])
+    expect(created).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(jest.mocked(api.fetchAccounts).mock.calls[0][1]).toBe(created)
+  })
+
+  // [model] A new session is saved as soon as it is confirmed: a later failure keeps it and propagates unchanged.
+  it('[model] keeps a new session when loading the history fails afterwards', async () => {
+    stored.deviceUdid = deviceUdid
+    const failure = new TypeError('Network request failed')
+    jest.mocked(api.fetchAccounts).mockImplementation(async (_preferences, _deviceUdid, _stored, persist) => {
+      persist({ token: 'fixture-new-session-token' })
+      return { session: { token: 'fixture-new-session-token' }, overview, balances }
+    })
+    jest.mocked(api.fetchTransactions).mockRejectedValue(failure)
+
+    await expect(scrape({ preferences, fromDate, isFirstRun: false, isInBackground: true })).rejects.toBe(failure)
+    expect([stored.session, saveData.mock.calls.length]).toEqual([{ token: 'fixture-new-session-token' }, 1])
   })
 
   // The transfer stays an expense of the current account when the card account is skipped.
   it('keeps skipped accounts without loading their history', async () => {
-    getData.mockReturnValue('0123abcd-4567-89ab-cdef-0123456789ab')
+    stored.deviceUdid = deviceUdid
     isAccountSkipped.mockImplementation((id: string) => id === '4002222222222')
 
     const result = await scrape({ preferences, fromDate, isFirstRun: false, isInBackground: true })

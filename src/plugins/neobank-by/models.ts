@@ -5,7 +5,10 @@ export interface Preferences {
   password: string
 }
 
-/** Live web session; the bank ends it after 15 idle minutes (`sessionTime` 900000), so it is never persisted. */
+/**
+ * Web session of a login with the password. The bank ends it after 15 idle minutes (`sessionTime` 900000); it is
+ * persisted and reused until the bank answers that it does not know it.
+ */
 export interface Session {
   /** Sent as the `session_token` header. */
   token: string
@@ -28,8 +31,9 @@ export interface AccountPlan {
   fetchParams: FetchParams
 }
 
-/** Accounts and the balance response that belongs to them. */
+/** The working session, the product overview and the balance response that belongs to it. */
 export interface AccountsData {
+  session: Session
   overview: unknown
   balances: unknown
 }

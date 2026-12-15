@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | `converters/accounts/*.test.ts` | `products/getUserAccountsOverview` and `products/getAccountsBalances` | Complete records |
 | `converters/transactions/*.test.ts` | `products/getCardAccountStatement` of both card accounts and `products/getCurrentAccountStatement`, from the opening of each account to 2026-12-13 | Complete records |
-| `api.test.ts` | Login answers (success, `10004` for a login that is not registered), `10001` for an unknown session token, an empty statement, request bodies of the web client | Reduced to consumed fields |
-| `fetchApi.test.ts` | The same login answers, a card account statement operation and a card record | Reduced to the masked and the visible fields |
+| `api.test.ts` | Login answers (success, `10004` for a login that is not registered), `10001` for an expired or unknown session token, an empty statement | Reduced to consumed fields |
+| `fetchApi.test.ts` | Request bodies of login, overview, balances and statements, the same login answers, a card account statement operation and a card record | Reduced to the requested, masked and visible fields |
 | `index.test.ts` | The same overview, balances and statements | Reduced to the fields the entrypoint consumes |
 
 The raw responses are kept outside the repository. Session and refresh tokens were masked at capture time and are not used.
@@ -33,8 +33,9 @@ Amounts, dates, operation names, terminal names, MCC, `merchantId`, `transaction
 
 ## Protocol observations
 
-- `session/login` with login and password returned a session token without any confirmation for a new `deviceUDID`. The profile reported `LOGIN_CONFIRMATION: 0` and `EXTRA_AUTH.apiOn: "0"`. The session expires after 15 idle minutes (`sessionTime` 900000). The response also has a `refreshToken`, which the web client does not use.
-- Errors come with HTTP 400 and `errorInfo`: `10004` with `Внимание! Пользователь <login> не зарегистрирован.` for an unknown login, `10001` `Сессия не найдена` for an unknown token, `10003` `Сессионный ключ не задан` without a token. `session/logout` answered `100041` `Ошибка аутентификации` with and without a body, so the plugin does not log out.
+- `session/login` with login and password returned a session token without any confirmation for a new `deviceUDID`. The profile reported `LOGIN_CONFIRMATION: 0` and `EXTRA_AUTH.apiOn: "0"`. The response also has a `refreshToken`, which the web client does not use.
+- Session lifecycle, 2026-12-15: the session token is an opaque 36-character string. A second login returned another token and the first one kept working. After 17.3 idle minutes (`sessionTime` is 900000) the overview answered `10001` `Сессия не найдена`, the same as for a token the bank does not know. The plugin persists the session and logs in again only on `10001` while checking it.
+- Errors come with HTTP 400 and `errorInfo`: `10004` with `Внимание! Пользователь <login> не зарегистрирован.` for an unknown login, `10001` `Сессия не найдена` for an expired or unknown token, `10003` `Сессионный ключ не задан` without a token. `session/logout` answered `100041` `Ошибка аутентификации` with and without a body, so the plugin does not log out.
 - Card account records have no balance; `products/getAccountsBalances` returned `amount` and `available` for card and current accounts, including the card account without cards. The web client shows `amount` as the account balance.
 - `products/getCardAccountStatement` requested by `internalAccountId` alone returned the same operations as with the card hash, and also works for an account without cards. It selects operations by `transactionDate` (posting): an operation of 2026-11-20 posted on 2026-11-23 was returned only for the posting day. `products/getCurrentAccountStatement` selects whole days: any instant of a day returned all operations of that day. Bounds in the future are accepted.
 - Three years of history were returned by one request; the two halves of the interval returned 71 + 21 operations of the 92. An interval without operations is answered without the `operations` field.

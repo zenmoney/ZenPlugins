@@ -1,8 +1,8 @@
 import { generateRandomString } from '../../common/utils'
 import { InvalidLoginOrPasswordError, InvalidPreferencesError } from '../../errors'
 import get, { getArray, getOptArray, getString } from '../../types/get'
-import { callLogin, callSessionService } from './fetchApi'
-import { AccountsData, FetchParams, Preferences, Session, StatementKind } from './models'
+import { fetchBalances, fetchLogin, fetchOverview, fetchStatement } from './fetchApi'
+import { AccountsData, FetchParams, Preferences, Session } from './models'
 
 const SUCCESS = '0'
 /**
@@ -10,15 +10,8 @@ const SUCCESS = '0'
  * a locked user under this code.
  */
 const LOGIN_REJECTED = '10004'
-
-/** `productTypeId` of the web client's product types, used by `products/getAccountsBalances`. */
-const BALANCE_PRODUCT_TYPES: Record<string, number> = { cardAccount: 3, currentAccount: 1 }
-
-const statementMethods: Record<StatementKind, string> = {
-  card: 'products/getCardAccountStatement',
-  current: 'products/getCurrentAccountStatement',
-  deposit: 'products/getDepositAccountStatement'
-}
+/** `Сессия не найдена`: observed for a session after 17 idle minutes and for a token the bank does not know. */
+const SESSION_GONE = ['10001']
 
 const DAY_MS = 86400000
 /**
@@ -57,10 +50,16 @@ export function createDeviceUdid (): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+/** Stored session, or undefined when it is absent or malformed. */
+export function parseSession (stored: unknown): Session | undefined {
+  const token = get(stored, 'token')
+  return typeof token === 'string' && token !== '' ? { token } : undefined
+}
+
 /** Log in with the internet banking login and password. No confirmation was requested for a new device. */
-export async function login (preferences: Preferences, deviceUdid: string): Promise<Session> {
+async function login (preferences: Preferences, deviceUdid: string): Promise<Session> {
   const { login, password } = validatePreferences(preferences)
-  const response = await callLogin(login, password, deviceUdid)
+  const response = await fetchLogin(login, password, deviceUdid)
   if (errorCode(response) === LOGIN_REJECTED) {
     throw new InvalidLoginOrPasswordError('Неверный логин или пароль интернет-банка Нео Банк Азия')
   }
@@ -68,27 +67,38 @@ export async function login (preferences: Preferences, deviceUdid: string): Prom
   return { token: getString(response, 'sessionToken') }
 }
 
-/** The product overview requested as the web client does, and the current balances of its card and current accounts. */
-export async function fetchAccounts (session: Session): Promise<AccountsData> {
-  const overview = await callSessionService(session.token, 'products/getUserAccountsOverview', {
-    cardAccount: {},
-    currentAccount: {},
-    creditAccount: {},
-    depositAccount: {},
-    additionCardAccount: {},
-    corpoCardAccount: {},
-    returnStatus: 1,
-    stateFilter2: {}
-  })
-  assertSuccess(overview, 'products/getUserAccountsOverview')
-  const accounts = Object.entries(BALANCE_PRODUCT_TYPES).flatMap(([group, productType]) =>
-    (getOptArray(overview, `overviewResponse.${group}`) ?? []).map(account => ({ internalAccountId: getString(account, 'internalAccountId'), productType })))
-  if (accounts.length === 0) {
-    return { overview, balances: { balances: [] } }
+/**
+ * The product overview with a working session, and the balances of its card and current accounts. The stored
+ * session is used first; the bank keeps a session for 15 idle minutes, and a later login does not end it. Only when
+ * the bank answers that it does not know the session, the plugin logs in with the current preferences and hands the
+ * new session to `persistSession` before loading anything with it.
+ */
+export async function fetchAccounts (preferences: Preferences, deviceUdid: string, storedSession: unknown, persistSession: (session: Session) => void): Promise<AccountsData> {
+  let session = parseSession(storedSession)
+  let overview: unknown
+  if (session !== undefined) {
+    overview = await fetchOverview(session.token)
+    if (SESSION_GONE.includes(errorCode(overview))) {
+      console.log('Neobank session is not valid anymore, logging in again', { error: errorCode(overview) })
+      session = undefined
+    }
   }
-  const balances = await callSessionService(session.token, 'products/getAccountsBalances', { accounts })
+  if (session === undefined) {
+    session = await login(preferences, deviceUdid)
+    persistSession(session)
+    overview = await fetchOverview(session.token)
+  }
+  assertSuccess(overview, 'products/getUserAccountsOverview')
+  const accounts = [
+    ...(getOptArray(overview, 'overviewResponse.cardAccount') ?? []).map(account => ({ internalAccountId: getString(account, 'internalAccountId'), kind: 'card' as const })),
+    ...(getOptArray(overview, 'overviewResponse.currentAccount') ?? []).map(account => ({ internalAccountId: getString(account, 'internalAccountId'), kind: 'current' as const }))
+  ]
+  if (accounts.length === 0) {
+    return { session, overview, balances: { balances: [] } }
+  }
+  const balances = await fetchBalances(session.token, accounts)
   assertSuccess(balances, 'products/getAccountsBalances')
-  return { overview, balances }
+  return { session, overview, balances }
 }
 
 /**
@@ -96,13 +106,8 @@ export async function fetchAccounts (session: Session): Promise<AccountsData> {
  * returned at once and the halves of that interval added up to it. An empty statement has no `operations` field.
  */
 export async function fetchTransactions (session: Session, fetchParams: FetchParams, fromDate: Date, toDate?: Date | null, now = new Date()): Promise<unknown[]> {
-  const method = statementMethods[fetchParams.kind]
-  const reportData = { from: fromDate.getTime(), till: (toDate ?? now).getTime() + POSTING_LAG_DAYS * DAY_MS }
-  // The web client requests a card account statement by the account alone; it includes the operations of every card.
-  const body = fetchParams.kind === 'card'
-    ? { internalAccountId: fetchParams.internalAccountId, reportData }
-    : { currencyCode: fetchParams.currencyCode, internalAccountId: fetchParams.internalAccountId, accountType: fetchParams.accountType, reportData }
-  const response = await callSessionService(session.token, method, body)
-  assertSuccess(response, method)
+  const till = new Date((toDate ?? now).getTime() + POSTING_LAG_DAYS * DAY_MS)
+  const response = await fetchStatement(session.token, fetchParams, fromDate, till)
+  assertSuccess(response, `${fetchParams.kind} statement`)
   return get(response, 'operations') === undefined ? [] : getArray(response, 'operations')
 }
