@@ -39,8 +39,8 @@ describe('Kapitalbank fetch API', () => {
       headers: expect.objectContaining({
         DeviceId: 'device-id',
         'User-Agent': 'okhttp/5.3.2',
-        'X-App-Version': '3.5.6',
-        'X-Device-Info': 'Android; 15; Google; Pixel 8; 3.5.6; XXHDPI; device-id',
+        'X-App-Version': '3.6.7',
+        'X-Device-Info': 'Android; 15; Google; Pixel 8; 3.6.7; XXHDPI; device-id',
         'X-Device-OS': 'ANDROID',
         'X-Trace-Info': expect.stringMatching(/^sessionId=session-id requestId=[0-9a-f-]{36}$/)
       })
