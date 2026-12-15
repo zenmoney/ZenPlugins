@@ -1,0 +1,372 @@
+
+
+IZVOD
+Štampano: 06.12.2026
+Ime, ime roditelja i prezime: 
+Petar Boris Petrovic
+Adresa: 
+NOVI SAD, BULEVAR KRALJA PETRA 10 2 5
+Broj računa:  115000000000000001
+Izvod po valuti:  RSD
+Promet za period: 01.11.2026  -  30.11.2026
+Raspoloživa sredstva:  7.318,71
+Kamatna stopa na nedozvoljeno prekoračenje: 18.00 % Naziv 
+racuna:Petar Petrovic
+Kamatna stopa na pozitivno stanje:  0.00 %
+ 
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+          
+   
+01.11.2026 01.11.2026 0,00 0,00 0,00
+Izvršeni nalozi
+1 PETAR PETROVIC, BULEVAR KRALJA PETRA           
+Ref. [50025207307001]    
+03.11.2026 03.11.2026 0,00 35.000,00 35.000,00
+2 Interni transfer - Isplata TR           
+Ref. [87121343310001]    
+03.11.2026 03.11.2026 20.000,00 0,00 15.000,00
+3 QR placanja - Yettel d.o.o. Beograd           
+Ref. [87121346498001]    
+03.11.2026 03.11.2026 4.498,00 0,00 10.502,00
+4 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94774423886001]    
+05.11.2026 05.11.2026 3.523,12 0,00 6.978,88
+5 GooglePay GALEN PHARM, Beograd           
+Ref. [94774423887001]    
+05.11.2026 05.11.2026 1.425,00 0,00 5.553,88
+6 Interni transfer - Uplata TR           
+Ref. [87121437349007]    
+05.11.2026 05.11.2026 0,00 10.000,00 15.553,88
+7 Uplata gotovine: ATM TC PROMENADA,           
+Ref. [78316554307050]    
+07.11.2026 07.11.2026 0,00 329.500,00 345.053,88
+8 Interni transfer - Isplata TR           
+Ref. [87121519441001]    
+07.11.2026 07.11.2026 290.000,00 0,00 55.053,88
+9 Uplata gotovine: ATM TC PROMENADA,           
+Ref. [78316562322050]    
+09.11.2026 09.11.2026 0,00 263.000,00 318.053,88
+10 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94774824864001]    
+09.11.2026 09.11.2026 6.765,79 0,00 311.288,09
+11 GooglePay MAELIA 33, NOVI SAD           
+Ref. [94774824865001]    
+09.11.2026 09.11.2026 400,00 0,00 310.888,09
+12 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94774949433001]    
+09.11.2026 09.11.2026 159,00 0,00 310.729,09
+13 Interni transfer - Isplata TR           
+Ref. [87121586719001]    
+09.11.2026 09.11.2026 250.000,00 0,00 60.729,09
+14 Interni transfer - Uplata TR           
+Ref. [87121586828007]    
+09.11.2026 09.11.2026 0,00 500.000,00 560.729,09
+15 Prenos na racun            
+Ref. [87121586863011]    
+09.11.2026 09.11.2026 500.000,00 0,00 60.729,09
+16 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94775076418001]    
+09.11.2026 09.11.2026 3.129,37 0,00 57.599,72
+17 GooglePay LIDL 174 NOVI SAD, NOVI SAD           
+Ref. [94775188327001]    
+10.11.2026 10.11.2026 3.358,83 0,00 54.240,89
+ 
+ 
+  Multivalutni račun - rezidenti
+ 
+Datum izvoda: 30.11.2026
+Izvod broj:  1
+1 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+18 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94775641059001]    
+12.11.2026 10.11.2026 5.616,36 0,00 48.624,53
+19 GooglePay DM DROGERIE MARKT J07G, NOVI SAD           
+Ref. [94775641061001]    
+12.11.2026 10.11.2026 592,00 0,00 48.032,53
+20 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94775641060001]    
+12.11.2026 12.11.2026 85,00 0,00 47.947,53
+21 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94775837491001]    
+12.11.2026 12.11.2026 243,99 0,00 47.703,54
+22 QR placanja - EPS AD Beograd           
+Ref. [87121730030001]    
+13.11.2026 13.11.2026 9.097,88 0,00 38.605,66
+23 QR placanja - JKP INFORMATIKA NOVI SAD           
+Ref. [87121735292001]    
+13.11.2026 13.11.2026 17.429,26 0,00 21.176,40
+24 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94775888651001]    
+13.11.2026 13.11.2026 3.251,67 0,00 17.924,73
+25 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94776109752001]    
+16.11.2026 16.11.2026 73,00 0,00 17.851,73
+26 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94776320028001]    
+16.11.2026 16.11.2026 124,00 0,00 17.727,73
+27 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94776531695001]    
+16.11.2026 16.11.2026 3.241,50 0,00 14.486,23
+28 GooglePay GALEN PHARM, Beograd           
+Ref. [94776531696001]    
+16.11.2026 16.11.2026 3.285,00 0,00 11.201,23
+29 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94776994873001]    
+18.11.2026 18.11.2026 4.383,28 0,00 6.817,95
+30 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94776994874001]    
+18.11.2026 18.11.2026 79,00 0,00 6.738,95
+31 Interni transfer - Uplata TR           
+Ref. [87121925808007]    
+18.11.2026 18.11.2026 0,00 25.000,00 31.738,95
+32 GooglePay GOMEX DOO EVROPA, NOVI SAD           
+Ref. [94777162609001]    
+19.11.2026 18.11.2026 161,84 0,00 31.577,11
+33 GooglePay UNIVEREXPORT-MP085, NOVI SAD           
+Ref. [94777162608001]    
+19.11.2026 19.11.2026 149,99 0,00 31.427,12
+34 GooglePay MP466 HIPER MC NS, NOVI SAD           
+Ref. [94777366091001]    
+20.11.2026 19.11.2026 2.471,74 0,00 28.955,38
+35 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94777366092001]    
+20.11.2026 20.11.2026 398,00 0,00 28.557,38
+36 GooglePay NS SPORT FITNESS&amp;G, NOVI SAD           
+Ref. [94777566695001]    
+23.11.2026 20.11.2026 150,00 0,00 28.407,38
+37 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94777566696001]    
+23.11.2026 23.11.2026 199,00 0,00 28.208,38
+38 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94777759189001]    
+23.11.2026 23.11.2026 4.603,37 0,00 23.605,01
+39 GooglePay NS SPORT FITNESS&amp;G, NOVI SAD           
+Ref. [94777759190001]    
+23.11.2026 23.11.2026 350,00 0,00 23.255,01
+40 GooglePay NS SPORT FITNESS&amp;G, NOVI SAD           
+Ref. [94777759191001]    
+23.11.2026 23.11.2026 150,00 0,00 23.105,01
+41 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94777949216001]    
+24.11.2026 23.11.2026 1.114,24 0,00 21.990,77
+42 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94778191296001]    
+25.11.2026 25.11.2026 85,00 0,00 21.905,77
+43 GooglePay UNIVEREXPORT-MP085, NOVI SAD           
+Ref. [94778440938001]    
+26.11.2026 26.11.2026 614,98 0,00 21.290,79
+44 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94778516899001]    
+27.11.2026 27.11.2026 3.858,75 0,00 17.432,04
+45 GooglePay DM DROGERIE MARKT J07G, NOVI SAD           
+Ref. [94778516900001]    
+27.11.2026 27.11.2026 3.771,90 0,00 13.660,14
+46 GooglePay Mix Markt 38103 NS, Novi Sad           
+Ref. [94778622493001]    
+30.11.2026 27.11.2026 660,00 0,00 13.000,14
+47 GooglePay MIKROMARKET NS, Sremska Kamen           
+Ref. [94778622494001]    
+30.11.2026 30.11.2026 199,00 0,00 12.801,14
+48 GooglePay UNIVEREXPORT-MP083, NOVI SAD           
+Ref. [94778849474001]    
+30.11.2026 30.11.2026 3.903,77 0,00 8.897,37
+49 GooglePay MAYBE COFFEE, NOVI SAD           
+Ref. [94778849475001]    
+30.11.2026 30.11.2026 1.100,00 0,00 7.797,37
+2 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+50 GooglePay UNIVEREXPORT-MP085, NOVI SAD           
+Ref. [94778981460001]    
+30.11.2026 30.11.2026 113,99 0,00 7.683,38
+51 GooglePay 213 - MAXI 257, NOVI SAD           
+Ref. [94778981461001]    
+30.11.2026 30.11.2026 364,67 0,00 7.318,71
+Novo stanje
+          
+   
+30.11.2026 30.11.2026 1.155.181,29 1.162.500,00 7.318,71
+3 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+Broj računa:  115000000000000001
+Izvod po valuti:  EUR
+Promet za period: 01.11.2026  -  30.11.2026
+Raspoloživa sredstva:  0,00
+Kamatna stopa na pozitivno stanje:  0.00 %
+ 
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+          
+   
+01.11.2026 01.11.2026 0,00 0,00 0,00
+Izvršeni nalozi
+1 POMOC I POKLONI           
+Ref. [61700730370001]    
+04.11.2026 04.11.2026 0,00 2.483,00 2.483,00
+2 Interni transfer - Isplata TR           
+Ref. [87121437400001]    
+05.11.2026 05.11.2026 2.483,00 0,00 0,00
+Novo stanje
+          
+   
+30.11.2026 30.11.2026 2.483,00 2.483,00 0,00
+ 
+ 
+  Multivalutni račun - rezidenti
+ 
+4 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+Broj računa:  9110000000001  
+Izvod po valuti:  RSD
+Promet za period: 01.11.2026  -  30.11.2026
+Primenjena NKS:  konformna 2.01 %
+ 
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+          
+   
+01.11.2026 01.11.2026 0,00 0,00 0,00
+Izvršeni nalozi
+1 Interni transfer           
+Ref. [87121343310008]    
+03.11.2026 03.11.2026 0,00 20.000,00 20.000,00
+2 Interni transfer           
+Ref. [87121437349002]    
+05.11.2026 05.11.2026 10.000,00 0,00 10.000,00
+3 Interni transfer           
+Ref. [87121519441008]    
+07.11.2026 07.11.2026 0,00 290.000,00 300.000,00
+4 Interni transfer           
+Ref. [87121586719008]    
+09.11.2026 09.11.2026 0,00 250.000,00 550.000,00
+5 Interni transfer           
+Ref. [87121586828002]    
+09.11.2026 09.11.2026 500.000,00 0,00 50.000,00
+6 Interni transfer           
+Ref. [87121925808002]    
+18.11.2026 18.11.2026 25.000,00 0,00 25.000,00
+7 Kamata - dinarska štednja           
+Ref. [35988454661001]    
+30.11.2026 30.11.2026 0,00 76,95 25.076,95
+Novo stanje
+          
+   
+30.11.2026 30.11.2026 535.000,00 560.076,95 25.076,95
+ 
+ 
+  Dinarska štednja po viđenju
+ 
+5 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+Broj računa:  9211000000002  
+Izvod po valuti:  RSD
+Promet za period: 01.11.2026  -  30.11.2026 Period orocenja:  6 M
+Primenjena NKS:  konformna 4.50 %
+Datum orocenja:  09.11.2026
+Datum dospeca:  09.05.2027
+ 
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+          
+   
+01.11.2026 01.11.2026 0,00 0,00 0,00
+Izvršeni nalozi
+1 Otvaranje oročene dinarske partije                           
+Ref. [87121586863008]    
+09.11.2026 09.11.2026 0,00 500.000,00 500.000,00
+Novo stanje
+          
+   
+30.11.2026 30.11.2026 0,00 500.000,00 500.000,00
+ 
+ 
+  Dinarska oročena štednja 6M re
+ 
+6 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
+
+Broj računa:  9130000000003  
+Izvod po valuti:  EUR
+Promet za period: 01.11.2026  -  30.11.2026
+Primenjena NKS:  konformna 0.30 %
+ 
+Rb. Opis transakcije Dat. knjiženja Dat. valute Isplata Uplata Stanje
+Prethodno stanje
+          
+   
+01.11.2026 01.11.2026 0,00 0,00 0,00
+Izvršeni nalozi
+1 Interni transfer           
+Ref. [87121437400009]    
+05.11.2026 05.11.2026 0,00 2.483,00 2.483,00
+2 Kamata - devizna štednja           
+Ref. [35988462601001]    
+30.11.2026 30.11.2026 0,00 0,51 2.483,51
+3 Porez - devizna štednja           
+Ref. [35988462602001]    
+30.11.2026 30.11.2026 0,08 0,00 2.483,43
+Novo stanje
+          
+   
+30.11.2026 30.11.2026 0,08 2.483,51 2.483,43
+ 
+ 
+  Devizna štednja po viđenju
+ 
+7 od 7
+Yettel Bank ad Beograd
+Omladinskih brigada 88
+11070   Novi Beograd
+Račun Banke : 908-11501-07
+PIB:  100000049
+Matični Broj:  17138669
+www.yettelbank.rs
+Korisnički servis:  +381 63 9005
