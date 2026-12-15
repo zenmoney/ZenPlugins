@@ -36,12 +36,6 @@ const TABLE_HEADER_LINES = new Set([
 // The signatory name and position precede the footer line
 const FOOTER_LINES = 3
 
-// Any IBT document (statement of another kind or a changed layout) is
-// recognized here, so that its parsing failures stay reportable.
-export function isIbtDocument (text: string): boolean {
-  return text.includes('МЕЖДУНАРОДНЫЙ БАНК ТАДЖИКИСТАНА') || text.includes('www.ibt.tj')
-}
-
 export function parseStatement (text: string): ParsedStatement[] {
   const lines = text.split('\n').map(line => line.trim())
   const tableStart = lines.indexOf(TABLE_START)

@@ -1,18 +1,12 @@
-import { ScrapeFunc } from '../../types/zenmoney'
-import { readStatements } from './api'
-import { convertAccounts, convertTransactions } from './converters'
-import { Preferences } from './models'
+import { createStatementScraper } from '../../common/statementScraper'
+import { parseDocument } from '../../documentParsers/pdf-text'
+import { parseStatements } from '../../statementParsers/statement-ibt-tj'
+import { manifest } from '../../statementParsers/statement-ibt-tj/ZenmoneyManifest'
 
-// File import: every operation of the selected statements is imported on every run,
-// independently of fromDate/toDate and isFirstRun.
-export const scrape: ScrapeFunc<Preferences> = async () => {
-  ZenMoney.locale = 'ru'
-
-  const statements = await readStatements()
-  const accounts = convertAccounts(statements)
-  const transactions = convertTransactions(statements, accounts)
-    .filter(transaction => transaction.movements.some(movement =>
-      'id' in movement.account && !ZenMoney.isAccountSkipped(movement.account.id)))
-
-  return { accounts, transactions }
-}
+export const scrape = createStatementScraper({
+  manifest,
+  parseDocument,
+  parseStatements,
+  emptySelection: 'Выберите PDF-файл выписки IBT24, чтобы импортировать операции.',
+  unrecognizedFile: 'Выбранный файл не является выпиской IBT. Сформируйте выписку по счёту в приложении IBT24 и выберите её PDF-файл.'
+})

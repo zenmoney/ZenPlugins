@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { isIbtDocument, parseStatement } from '../../parser-pdf'
+import { parseStatement } from '../../parser-pdf'
+import { matcher } from '../../recognition'
 
 // Source: IBT24 "Выписка по платежному счёту" PDF (USD account), period 03.11.2026–04.12.2026,
 // generated 03.12.2026; text extracted with common/pdfUtils.parsePdf (same pagerender) and kept whole.
@@ -8,9 +9,9 @@ import { isIbtDocument, parseStatement } from '../../parser-pdf'
 // signatory, Google Ads customer ID and Airbnb reservation code.
 const STATEMENT_TEXT = fs.readFileSync(path.join(__dirname, '../fixtures/statement-usd-2026-11.txt'), 'utf8')
 
-describe('isIbtDocument', () => {
+describe('IBT matcher', () => {
   it('recognizes an IBT24 statement', () => {
-    expect(isIbtDocument(STATEMENT_TEXT)).toBe(true)
+    expect(matcher.test(STATEMENT_TEXT)).toBe(true)
   })
 })
 

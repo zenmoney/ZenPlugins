@@ -1,9 +1,3 @@
-// Settings from preferences.xml. File import ignores the scrape interval:
-// the selected statements define the imported period.
-export interface Preferences {
-  startDate: string
-}
-
 export interface StatementAmount {
   sum: number
   instrument: string
