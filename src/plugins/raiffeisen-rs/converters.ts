@@ -263,6 +263,10 @@ export function isCreditCard (card: CardListResponse): boolean {
   return card.CardCategoryCode === 'CREDIT'
 }
 
+export function isPrimaryCard (card: CardListResponse): boolean {
+  return card.PrimarySupplementary === 'OSNOVNA'
+}
+
 function formatAmount (amount: number): string {
   return amount.toFixed(2)
 }
