@@ -67,20 +67,6 @@ describe('income', () => {
         operationCode: 999
       },
       {
-        operationName: 'Пополнение счета в кассе',
-        transactionDate: 1698838116000,
-        operationDate: 1698838116000,
-        transactionAmount: 15,
-        transactionCurrency: '840',
-        operationAmount: 15,
-        operationCurrency: '840',
-        operationSign: '1',
-        actionGroup: 2,
-        clientName: 'ИВАНОВ ИВАН ИВАНОВИЧ',
-        operationClosingBalance: 3,
-        operationCode: 2
-      },
-      {
         operationName: 'Зачисление доп. взноса с транзитного счета',
         transactionDate: 1706016575000,
         operationDate: 1706016575000,
@@ -110,13 +96,6 @@ describe('income', () => {
         movements: [{ id: null, account: { id: '3021111111111' }, invoice: null, sum: 0.07, fee: 0 }],
         merchant: null,
         comment: 'Капитализация (%% тек.периода ко вкладу)'
-      },
-      {
-        hold: false,
-        date: new Date('2023-11-01T11:28:36.000Z'),
-        movements: [{ id: null, account: { id: '3021111111111' }, invoice: null, sum: 15, fee: 0 }],
-        merchant: null,
-        comment: 'Пополнение счета в кассе'
       },
       {
         hold: false,

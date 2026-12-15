@@ -107,6 +107,11 @@ const OWN_ACCOUNT_CREDITS = ['Пополнение наличными в ПВН'
 const BANK_SERVICE_OPERATIONS = ['Оплата услуг Нео Банк Азия (физ. лица)', 'Пополнение в ЕРИП карты on-line (физ. лица)']
 /** Cash withdrawals at the bank's ATM (`... АТМ`, MCC 6011) and cash desk (`... ПВН`, MCC 6010). */
 const CASH_WITHDRAWAL = /^Снятие наличных/
+/**
+ * Cash deposit at the bank's cash desk, an account operation. Unlike the card top-ups `Пополнение наличными в ПВН`,
+ * which were the customer's transfers from the current account, it had no counterpart in the customer's accounts.
+ */
+const CASH_DEPOSIT = 'Пополнение счета в кассе'
 
 /** Convert the statement operations of one account; operations with zero amounts (empty interest accruals, account opening) are omitted. */
 export function convertTransactions (operations: unknown[], account: AccountOrCard): ExtendedTransaction[] {
@@ -150,12 +155,12 @@ function convertTransaction (raw: unknown, account: AccountOrCard): ExtendedTran
     comment: name
   }
 
-  if (direction < 0 && CASH_WITHDRAWAL.test(name)) {
+  if ((direction < 0 && CASH_WITHDRAWAL.test(name)) || (direction > 0 && name === CASH_DEPOSIT)) {
     transaction.movements = [movement, {
       id: null,
       account: { type: AccountType.cash, instrument: transactionCurrency, company: null, syncIds: null },
       invoice: null,
-      sum: transactionAmount,
+      sum: -direction * transactionAmount,
       fee: 0
     }]
     transaction.comment = null
