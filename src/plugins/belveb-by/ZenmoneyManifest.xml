@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <provider>
     <id>belveb-by</id>
-    <company>0</company>
+    <company>15380</company>
     <codeRequired>false</codeRequired>
     <description>
         Синхронизация текущих счетов, карт и депозитов UP Online Банка БелВЭБ.
