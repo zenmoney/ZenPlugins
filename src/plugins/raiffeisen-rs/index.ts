@@ -1,5 +1,5 @@
 import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
-import { fetchAllAccounts, fetchAccountTransactions, fetchAllCards, fetchAuthorization, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
+import { fetchAccountTransactions, fetchAllCards, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress } from './fetchApi'
 import { authenticateAndFetchAccounts, parseAuth } from './api'
 import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard, isPrimaryCard } from './converters'
 import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
