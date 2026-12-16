@@ -6,12 +6,16 @@ Applies to scrape account conversion. Field meanings and orchestration are in th
 
 The public `convertAccounts` MUST inspect all relevant accounts, cards, and products before deciding the final account set and any fetch plans. Its input is the bank graph for remote loading or the complete selected statement set for [file imports](../file-import.md#module-boundaries). Merge repeated representations of one balance; do not merge different balances merely because they share a contract, settlement account, masked suffix, or customer ID.
 
+Import only accounts owned by the authenticated bank customer. When the bank exposes shared accounts, use its ownership or delegation fields to determine whose account each one is. Apply this decision to every representation of the account before planning history requests.
+
 | Evidence | Expected decision |
 | --- | --- |
 | Several cards spend the same account balance | One account with the necessary card identifiers/history sources |
 | Two currency balances under one product | Separate currency accounts; one shared fetch plan if the protocol supports it |
 | Loan plus separate repayment account | Separate domain accounts; do not give the loan the repayment account's identity |
 | Repeated API object for one account | Collapse the duplicate without losing unique identifiers or operation sources |
+| The customer owns the account and grants someone else access | Import the account and its history once |
+| Another owner grants the customer access | Exclude the account and its history, including when it also appears in the ordinary product list |
 | Relationship is unknown | Investigate/assert; do not infer ownership from title or matching balance |
 
 The whole public result, including fetch plans when applicable, is the unit of verification. Test reversed/raw item order when relationships are relevant. Preserve an isolated legacy plugin's public structure under the [architecture scope](../../architecture.md).
