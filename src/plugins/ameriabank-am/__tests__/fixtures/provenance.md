@@ -87,8 +87,11 @@ captures. These records establish pending/settled handling beyond the paired
 purchase examples.
 
 Only unique pre-purchase/completion pairs with identical card/account, bank
-reference, direction, currency, amount and merchant text are linked within the
-booking window. Completion retains an already emitted movement identity and the
+reference, direction, currency and merchant text are linked within the booking
+window. Amounts must match except for a `PARTIALLY` debit reservation with a
+smaller positive `SETTLED` completion. The case in `online.test.ts` includes the
+approved history record for that smaller amount. An unmatched partial reservation
+remains a reportable error. Completion retains an already emitted movement identity and the
 initiation date in optional `origin` metadata. When neither stage was emitted,
 the pre-purchase identity is used. Unrelated same-code payments remain distinct. Saved
 metadata never replays absent transactions, and the plugin does not delete

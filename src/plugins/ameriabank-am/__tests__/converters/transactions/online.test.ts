@@ -15,6 +15,79 @@ function scenario (): { fixture: { onlineResponse: { data: { entries: unknown[] 
   return { fixture, account, source, fromDate }
 }
 
+it('books a partial card capture once at the original authorization time (STATUS-001, DATE-001)', () => {
+  // Report 261538, build 51. Complete /api/history record and both /api/events/settled stages.
+  // Public-safe account, card and payment identifiers preserve the shared reference prefix.
+  const account = { id: '1570010000000004', type: AccountType.ccard as const, title: 'Visa AMD', instrument: 'AMD', syncIds: ['1570010000000004'] }
+  const history = [{
+    swiftPayment: null,
+    status: 'APPROVED',
+    settledAmount: { currency: 'AMD', value: 16944.57 },
+    domesticAmount: { currency: 'AMD', value: 16944.57 },
+    transactionAmount: { currency: 'AMD', value: 16944.57 },
+    transactionType: 'card',
+    beneficiaryName: '<redacted>',
+    debitAccountNumber: '1570010000000004',
+    creditAccountNumber: '1570010000000005',
+    flowDirection: 'EXPENSE',
+    details: 'Ք: YANDEX EATS AM LLC YEREVAN AM 1',
+    sourceSystem: null,
+    settledDate: 1796817083000,
+    transactionDate: 1796817083000,
+    additionalInfo: null,
+    transactionId: '10000000-0000-4000-8000-000000000001',
+    id: '10000000-0000-4000-8000-000000000001',
+    workflowCode: 'card',
+    date: '09 դեկտեմբերի',
+    year: '2026',
+    month: 'դեկտեմբեր'
+  }]
+  const online = [{
+    accountId: '1570010000000004',
+    cardId: '1000000004',
+    entries: [{
+      id: '100306',
+      transactionType: 'purchasecompletion:e-pos',
+      accountingType: 'DEBIT',
+      state: 'SETTLED',
+      amount: { currency: 'AMD', amount: 16944.57 },
+      correspondentAccountNumber: '1570010000000004',
+      correspondentAccountName: '',
+      details: 'YANDEX EATS AM LLC 22, 49 ARSHAKUNYATS STR. YEREVAN ARM',
+      operationDate: '2026-12-08T15:46:14.000Z',
+      workflowCode: 'purchasecompletion:e-pos',
+      date: '08 դեկտեմբերի',
+      year: '2026',
+      month: 'դեկտեմբեր'
+    }, {
+      id: '100306',
+      transactionType: 'pre-purchase:e-pos',
+      accountingType: 'DEBIT',
+      state: 'PARTIALLY',
+      amount: { currency: 'AMD', amount: 20358 },
+      correspondentAccountNumber: '1570010000000004',
+      correspondentAccountName: '',
+      details: 'YANDEX EATS AM LLC 22, 49 ARSHAKUNYATS STR. YEREVAN ARM',
+      operationDate: '2026-12-08T14:03:18.000Z',
+      workflowCode: 'pre-purchase:e-pos',
+      date: '08 դեկտեմբերի',
+      year: '2026',
+      month: 'դեկտեմբեր'
+    }]
+  }]
+  const from = new Date('2026-12-01T00:00:00Z')
+  const booked = convertTransactions(history, [account], {}, from)
+  const result = combineOnlineTransactions(history, booked, online, [account], from)
+  expect(result.transactions).toEqual([{
+    date: new Date('2026-12-08T14:03:18.000Z'),
+    hold: false,
+    movements: [{ id: '10000000-0000-4000-8000-000000000001:1570010000000004', account: { id: '1570010000000004' }, sum: -16944.57, fee: 0, invoice: null }],
+    merchant: { fullTitle: 'YANDEX EATS AM LLC YEREVAN AM 1', mcc: null, location: null },
+    comment: null
+  }])
+  expect(combineOnlineTransactions(history, booked, online, [account], from, undefined, result.state)).toEqual(result)
+})
+
 it('imports the observed recent authorization as a pending expense (STATUS-001)', () => {
   const { account, source, fromDate } = scenario()
   const entries = source.entries.filter(entry => (entry as { id: string }).id === '620257')

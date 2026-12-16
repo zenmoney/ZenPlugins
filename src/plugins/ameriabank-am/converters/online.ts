@@ -42,7 +42,9 @@ function purchaseOperations (operations: readonly OnlineOperation[], evidence: r
   const known = new Map<string, OnlineOperation>()
   for (const operation of evidence) {
     const state = text(operation.record, 'state')
-    console.assert(state === 'AUTHORIZED' || state === 'SETTLED', 'Unsupported MyAmeria online transaction state', { state })
+    // A partial reservation must be paired below. Unmatched stages still fail in unbookedOnlineTransactions.
+    const partial = state === 'PARTIALLY' && text(operation.record, 'transactionType') === 'pre-purchase:e-pos'
+    console.assert(state === 'AUTHORIZED' || state === 'SETTLED' || partial, 'Unsupported MyAmeria online transaction state', { state })
     const origin = operation.origin ?? known.get(rawOperationId(operation))?.origin
     known.set(rawOperationId(operation), origin === undefined ? operation : { ...operation, origin })
   }
@@ -68,7 +70,12 @@ function matchingPurchase (authorization: OnlineOperation, completion: OnlineOpe
   for (const path of ['id', 'accountingType', 'amount.currency', 'details', 'correspondentAccountNumber']) {
     if (text(authorization.record, path) !== text(completion.record, path)) return false
   }
-  if (number(authorization.record, 'amount.amount') !== number(completion.record, 'amount.amount')) return false
+  const reserved = number(authorization.record, 'amount.amount')
+  const captured = number(completion.record, 'amount.amount')
+  if (text(authorization.record, 'state') === 'PARTIALLY') {
+    if (text(authorization.record, 'accountingType') !== 'DEBIT' || text(completion.record, 'state') !== 'SETTLED' ||
+      captured <= 0 || captured >= reserved) return false
+  } else if (reserved !== captured) return false
   const elapsed = new Date(text(completion.record, 'operationDate')).getTime() - new Date(text(authorization.record, 'operationDate')).getTime()
   return elapsed >= 0 && elapsed <= 7 * 86400000
 }
