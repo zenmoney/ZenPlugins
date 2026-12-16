@@ -13,6 +13,8 @@ Applies to scrape plugins whose financial source is a user-selected statement, s
 
 For an existing scrape ID backed by a [statement parser](../statement-parsers.md), use [createStatementScraper](../../../src/common/statementScraper.ts) as in [Kaspi](../../../src/plugins/kaspi/index.ts). The scrape package bundles the document and bank parser entrypoints. It keeps the optional guide and multi-file picker, reads the supported MIME types from the bank manifest and passes the complete selection to the bank in one call. The user has already chosen the bank, so a declined file fails the import. Keep recognition, conversion and merging in the parser packages.
 
+For the optional `howTo` guide, pass the plugin ID to use the standard Zenmoney page or supply a custom URL and an `isCallback` predicate that recognizes the completion URL. Only a matching navigation marks the guide as completed. Dismissing the guide opens the file picker and leaves the guide available on the next import.
+
 | Module | Responsibility |
 | --- | --- |
 | `index` | Export `scrape`, set the plugin language, pass execution context, own any physical persistence, call acquisition/conversion, group transactions, apply skips, assemble the result |

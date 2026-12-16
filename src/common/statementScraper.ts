@@ -1,33 +1,47 @@
 import type { ParseDocument } from '../documentParsers'
 import { IncompatibleVersionError, TemporaryError, UserInteractionError } from '../errors'
 import type { ParseStatements, StatementDocument, StatementParserManifest } from '../statementParsers'
+import get from '../types/get'
 import type { ScrapeFunc } from '../types/zenmoney'
 import { openWebViewAndInterceptRequest } from './network'
 import { ui } from './ui'
+
+export interface StatementGuide {
+  url: string
+  isCallback: (url: string) => boolean
+}
 
 interface StatementScraperOptions<M extends StatementParserManifest> {
   manifest: M
   parseDocument: ParseDocument<NonNullable<StatementDocument<M>['parsedContent']>>
   parseStatements: ParseStatements<M>
-  howTo?: string
+  howTo?: string | StatementGuide
   locale?: string
   emptySelection: string
   unrecognizedFile: string
 }
 
-async function showHowTo (pluginId: string): Promise<void> {
-  if (ZenMoney.getData('showHowTo') === false) return
+function zenMoneyGuide (pluginId: string): StatementGuide {
   const path = `plugins/${pluginId}/`
+  return {
+    url: `https://api.zenmoney.app/${path}how-to/`,
+    isCallback: url => url.includes(`${path}callback/`)
+  }
+}
+
+async function showHowTo (howTo: string | StatementGuide): Promise<void> {
+  if (ZenMoney.getData('showHowTo') === false) return
+  const { url, isCallback } = typeof howTo === 'string' ? zenMoneyGuide(howTo) : howTo
   try {
     const completed = await openWebViewAndInterceptRequest({
-      url: `https://api.zenmoney.app/${path}how-to/`,
+      url,
       log: false,
-      intercept: request => request.url.includes(`${path}callback/`)
+      intercept: request => isCallback(request.url)
     })
     if (completed !== true) return
   } catch (error) {
-    // The guide is optional on clients without WebView support.
-    if (error instanceof IncompatibleVersionError) return
+    // The host may reject a dismissed guide, including during navigation.
+    if (error instanceof IncompatibleVersionError || get(error, 'message') === '[WVE] WebView is closed') return
     throw error
   }
   ZenMoney.setData('showHowTo', false)

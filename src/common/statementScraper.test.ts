@@ -2,7 +2,7 @@ import type { ParseDocument, ParsedDocument } from '../documentParsers'
 import { TemporaryError, UserInteractionError } from '../errors'
 import type { ParseStatements, StatementData } from '../statementParsers'
 import { AccountType, type Movement, type ScrapeFunc, type Transaction } from '../types/zenmoney'
-import { createStatementScraper } from './statementScraper'
+import { createStatementScraper, type StatementGuide } from './statementScraper'
 
 const manifest = {
   id: 'statement-example',
@@ -19,7 +19,7 @@ const data: StatementData = {
 }
 
 // Model the legacy host and parser boundaries without interpreting any bank data.
-function setup (): {
+function setup (options: { howTo?: string | StatementGuide, callbackUrl?: string, guideError?: Error } = {}): {
   scrape: ScrapeFunc<unknown>
   pickDocuments: jest.Mock<Promise<Blob[]>, []>
   guides: string[]
@@ -28,16 +28,22 @@ function setup (): {
   skipped: Set<string>
   state: Map<string, unknown>
 } {
+  const { howTo = 'example', callbackUrl = 'https://api.zenmoney.app/plugins/example/callback/', guideError } = options
   const state = new Map<string, unknown>()
   const pickDocuments = jest.fn(async () => [file])
   const guides: string[] = []
   const openWebView = (
     url: string, headers: unknown,
-    intercept: (request: { url: string }, done: (error: unknown, result: boolean) => void) => void,
+    intercept: (request: { url: string }, done: (error: unknown, result: boolean) => void) => boolean | undefined,
     done: (error: unknown, result: boolean) => void
   ): void => {
     guides.push(url)
-    intercept({ url: url.replace('how-to/', 'callback/') }, done)
+    if (guideError != null) {
+      done(guideError, false)
+      return
+    }
+    // If the navigation was allowed, the user closes the guide without completing it.
+    if (intercept({ url: callbackUrl }, done) !== true) done(null, false)
   }
   const skipped = new Set<string>()
   global.ZenMoney = {
@@ -59,7 +65,7 @@ function setup (): {
     manifest,
     parseDocument,
     parseStatements,
-    howTo: 'example',
+    howTo,
     locale: 'en',
     emptySelection: 'Select a file',
     unrecognizedFile: 'Unsupported statement'
@@ -87,6 +93,34 @@ describe('[model] legacy statement scrape', () => {
     expect(parseDocument).not.toHaveBeenCalled()
     await scrape(args)
     expect(guides).toEqual(['https://api.zenmoney.app/plugins/example/how-to/'])
+  })
+
+  it.each([
+    ['app://statement/ready', false],
+    ['https://api.zenmoney.app/plugins/example/callback/', undefined]
+  ] as const)('uses the custom guide and checks its own callback for %s', async (callbackUrl, expectedShowHowTo) => {
+    const { scrape, guides, state } = setup({
+      howTo: { url: 'https://help.example.org/import', isCallback: url => url === 'app://statement/ready' },
+      callbackUrl
+    })
+    await expect(scrape(args)).resolves.toBe(data)
+    expect(guides).toEqual(['https://help.example.org/import'])
+    expect(state.get('showHowTo')).toBe(expectedShowHowTo)
+  })
+
+  it('opens the picker after the guide is dismissed without marking it as completed', async () => {
+    // Eubank build 160, report 270453. The native host rejects the optional guide on close.
+    const { scrape, pickDocuments, state } = setup({ guideError: new Error('[WVE] WebView is closed') })
+    await expect(scrape(args)).resolves.toBe(data)
+    expect(pickDocuments).toHaveBeenCalledTimes(1)
+    expect(state.has('showHowTo')).toBe(false)
+  })
+
+  it('propagates an unexpected guide error before file selection', async () => {
+    const failure = new Error('[WVE] Failed to load guide')
+    const { scrape, pickDocuments } = setup({ guideError: failure })
+    await expect(scrape(args)).rejects.toBe(failure)
+    expect(pickDocuments).not.toHaveBeenCalled()
   })
 
   it('reads files sequentially and sends one ordered batch, including files without a MIME type', async () => {
