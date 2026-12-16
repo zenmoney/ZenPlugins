@@ -1,5 +1,5 @@
 /* eslint-disable no-irregular-whitespace */
-import { parseTransactions } from '../../api'
+import { assignTransactions, parseTransactions } from '../../api'
 
 describe('parseTransactions', () => {
   it.each([
@@ -644,7 +644,14 @@ STORE
         }
       ]
     ]
-  ])('parses transactions', (text, transactions) => {
-    expect(parseTransactions(text)).toEqual(transactions)
+  ])('assigns every row including currency-less card fees to the statement account', (text, transactions) => {
+    // The existing excerpt covers pages 8 and 9. Both page headings identify the same
+    // account and its numbered rows specify KZT. The full PDF header is unavailable.
+    const rows = parseTransactions(text)
+    expect(rows).toEqual(transactions)
+    const accountNumber = text.match(/Выписка по счету: (KZ\d+)/)[1]
+    expect(assignTransactions([{ accountNumber, currency: 'KZT' }], rows)).toEqual([
+      { accountNumber, currency: 'KZT', transactions }
+    ])
   })
 })

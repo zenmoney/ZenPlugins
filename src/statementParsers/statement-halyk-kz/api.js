@@ -65,30 +65,42 @@ function parseMulticurrencyAccount (statement) {
 }
 
 export function parseCardAccount (text) {
+  const currency = text.match(/Валюта\s+счета:\s+([A-Z]{3})/)?.[1]
+  const accountNumber = text.match(/Номер\s+счета:\s+([A-Z\d]+)/)?.[1]
+  const statementDate = text.match(/Дата\s+формирования\s+выписки:\s+(\d{2}\.\d{2}\.\d{4})/)?.[1]
   const balanceMatch = text.match(/Исходящий\s+остаток:\s+(-?)\s*([\d\s]+,\d{2})/)
   const availableMatch = text.match(/Доступная\s+сумма\s+с\s+учетом\s+кредитного\s+лимита\s+на\s+дату\s+формирования\s+выписки:\s+(-?)\s*([\d\s]+,\d{2})/)
+  const fields = { currency, accountNumber, statementDate, balance: balanceMatch, available: availableMatch }
+  const missing = Object.keys(fields).filter(key => fields[key] == null)
+  if (missing.length > 0) throw new Error(`Missing Halyk statement fields: ${missing.join(', ')}`)
   return [
     {
-      currency: text.match(/Валюта\s+счета:\s+([A-Z]{3})/)[1],
-      accountNumber: text.match(/Номер\s+счета:\s+([A-Z\d]+)/)[1],
+      currency,
+      accountNumber,
       cardNumber: text.match(/Номер\s+карточки:\s+([\d*]+)/)?.[1],
       balance: balanceMatch[1] + balanceMatch[2],
       available: availableMatch[1] + availableMatch[2],
-      statementDate: text.match(/Дата\s+формирования\s+выписки:\s+(\d{2}\.\d{2}\.\d{4})/)[1]
+      statementDate
     }
   ]
 }
 
 export function parseStatement (text) {
-  const accounts = parseAccounts(text)
+  return assignTransactions(parseAccounts(text), parseTransactions(text))
+}
+
+export function assignTransactions (accounts, transactions) {
   const accountByNumber = _.keyBy(accounts, account => account.accountNumber)
-  const accountByCurrency = _.keyBy(accounts, account => account.currency)
-  const transactions = parseTransactions(text)
+  const accountsByCurrency = _.groupBy(accounts, account => account.currency)
   const transactionsByAccountNumber = _.groupBy(transactions, transaction => {
-    const account = accountByNumber[transaction.accountNumber] || accountByCurrency[transaction.currency]
-    return account
-      ? account.accountNumber
-      : transaction.accountNumber
+    // Card service fees have a masked card number but no operation currency.
+    const sameCurrency = accountsByCurrency[transaction.currency]
+    const maskedCard = transaction.accountNumber?.includes('*')
+    const account = accountByNumber[transaction.accountNumber] ||
+      (sameCurrency?.length === 1 ? sameCurrency[0] : null) ||
+      (maskedCard && accounts.length === 1 ? accounts[0] : null)
+    if (!account) throw new Error('Cannot identify the Halyk statement account for a transaction')
+    return account.accountNumber
   })
   return accounts.map(account => ({
     ...account,
