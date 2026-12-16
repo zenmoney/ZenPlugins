@@ -51,9 +51,7 @@ describe('dropPlaceholderTransfers', () => {
     }
 
     const kept = dropPlaceholderTransfers([placeholderTransfer, validTransfer])
-    expect(kept).toHaveLength(1)
-    const merchant = kept[0].merchant as any
-    expect(merchant?.title ?? merchant?.fullTitle).toBe('keep')
+    expect(kept).toEqual([validTransfer])
   })
 
   it('keeps valid transfer from deposit statement to ccard placeholder', () => {

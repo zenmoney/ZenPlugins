@@ -290,11 +290,6 @@ export function convertPdfStatementTransaction (
     sum,
     fee: 0
   }
-  console.log('ID транзакции:', baseMovement.id, 'Исходная сумма:', rawTransaction.originalAmount, 'Описание:', merchantFullTitle)
-
-  if (parsedType === null) {
-    console.warn('Unknown transaction type for', rawTransaction.originString)
-  }
   const depositSyncId = isDepositContractTransfer && !sourceIsDeposit ? extractDepositSyncId(rawTransaction) : null
   const depositId = depositSyncId === null ? null : `${depositSyncId}${instrument}`
   const isSelectedDeposit = depositSyncId !== null && accounts.some(account =>

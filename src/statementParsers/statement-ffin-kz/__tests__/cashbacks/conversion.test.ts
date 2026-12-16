@@ -1,3 +1,4 @@
+import { cashbackMonth } from '../../cashback-rates'
 import { AccountType } from '../../../../types/zenmoney'
 import { assertCashbackPayload } from '../../../../common/cashback/validate'
 
@@ -21,6 +22,11 @@ it('excludes passenger rail MCC 4112 from base cashback', () => {
 })
 
 describe('[model] cashback conversion', () => {
+  it('uses Kazakhstan month boundaries for imported cashback rules', () => {
+    expect(cashbackMonth(new Date('2026-10-31T18:59:59Z'))).toBe('2026-10')
+    expect(cashbackMonth(new Date('2026-10-31T19:00:00Z'))).toBe('2026-11')
+  })
+
   it('binds cashback only to distinct card accounts and preserves leap-month bounds', () => {
     const actual = convertCashbacks([
       { id: 'card-1', type: AccountType.ccard, title: 'Card', instrument: 'KZT', syncIds: ['card-1'] },

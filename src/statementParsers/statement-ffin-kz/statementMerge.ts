@@ -1,6 +1,39 @@
-import { isEqual } from 'lodash'
+import { groupBy, isEqual, partition, toPairs } from 'lodash'
 import { Account } from '../../types/zenmoney'
+import type { StatementData } from '..'
 import { ParsedStatement, StatementEntry } from './models'
+import { convertPdfStatementTransaction } from './converters/transactions'
+import { getOwnAccountTransferRate, mergeOwnAccountTransfers, mergeCounterparts, mergeSinglesIntoSelfTransfers, dropPlaceholderTransfers } from './transferCleanup'
+
+export function convertStatements (statements: ParsedStatement[]): StatementData {
+  const accounts = mergeStatementAccounts(statements)
+  const entries = mergeStatementTransactions(statements.map(({ account, transactions }) => transactions.flatMap(source => {
+    const converted = convertPdfStatementTransaction(source, account, accounts)
+    return converted === null
+      ? []
+      : [{
+          rowFingerprint: source.originString,
+          ownTransferRate: getOwnAccountTransferRate(source.description),
+          transaction: converted.transaction
+        }]
+  })))
+  const [ownTransfers, otherEntries] = partition(entries, entry => entry.ownTransferRate !== undefined)
+  const otherTransactions = otherEntries.map(({ transaction }) => transaction)
+  const groupedTransactions = toPairs(groupBy(otherTransactions, 'date'))
+    .sort((a, b) => a[0] > b[0] ? -1 : 1)
+  const sortedTransactions = []
+  for (const pair of groupedTransactions) {
+    sortedTransactions.push(...pair[1].reverse())
+  }
+
+  const mergedTransfers = mergeCounterparts(sortedTransactions)
+  const mergedWithSingles = mergeSinglesIntoSelfTransfers(mergedTransfers)
+  const withoutPlaceholders = dropPlaceholderTransfers(mergedWithSingles)
+  const transactions = [...withoutPlaceholders, ...mergeOwnAccountTransfers(ownTransfers, accounts)]
+    .sort((left, right) => right.date.getTime() - left.date.getTime())
+
+  return { accounts, transactions }
+}
 
 export function mergeStatementAccounts (statements: readonly ParsedStatement[]): Account[] {
   const byId = new Map<string, ParsedStatement>()

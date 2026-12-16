@@ -1,11 +1,7 @@
 import { AccountType } from '../../../../types/zenmoney'
+import { convertStatements } from '../../statementMerge'
 
-jest.mock('../../api', () => ({ parsePdfStatements: jest.fn() }))
-
-const { parsePdfStatements } = jest.requireMock<jest.Mocked<typeof import('../../api')>>('../../api')
-const { scrape } = jest.requireActual<typeof import('../../index')>('../../index')
-
-it('imports the booked purchase and refund on both the first and repeated runs outside the requested interval', async () => {
+it('retains the booked purchase and refund from overlapping statements exactly once', () => {
   // Freedom Bank card statement, 29 Nov 2026, Super Card. Only the two observed rows are needed at the post-parsing boundary.
   const account = {
     balance: 0,
@@ -16,7 +12,7 @@ it('imports the booked purchase and refund on both the first and repeated runs o
     savings: false,
     syncIds: ['5678']
   }
-  jest.mocked(parsePdfStatements).mockResolvedValue([{
+  const statement = {
     account,
     transactions: [
       {
@@ -38,7 +34,7 @@ it('imports the booked purchase and refund on both the first and repeated runs o
         originString: '17.11.2026 -2,170.36 ₸ KZT Покупка TTP ANYTIME.KZ ALMATY KZ'
       }
     ]
-  }])
+  }
   const expected = {
     accounts: [account],
     transactions: [
@@ -59,24 +55,6 @@ it('imports the booked purchase and refund on both the first and repeated runs o
     ]
   }
 
-  const originalZenMoney = global.ZenMoney
-  jest.useFakeTimers({ doNotFake: ['performance'], now: new Date('2026-11-29T12:00:00.000Z') })
-  global.ZenMoney = {
-    getData: (key: string) => key === 'cashbackSettings' ? { version: 1, month: '2026-11', enabled: false, level: '', basePercent: '0', applePayPercent: '0', qrPercent: '0' } : undefined,
-    setData: jest.fn(),
-    saveData: jest.fn()
-  } as unknown as typeof ZenMoney
-
-  try {
-    const options = { preferences: { login: '', password: '' }, isInBackground: false }
-    await expect(scrape({
-      ...options, fromDate: new Date('2026-11-18T00:00:00.000'), toDate: new Date('2026-11-19T00:00:00.000'), isFirstRun: true
-    })).resolves.toEqual(expected)
-    await expect(scrape({
-      ...options, fromDate: new Date('2026-11-15T00:00:00.000'), toDate: new Date('2026-11-16T00:00:00.000'), isFirstRun: false
-    })).resolves.toEqual(expected)
-  } finally {
-    global.ZenMoney = originalZenMoney
-    jest.useRealTimers()
-  }
+  expect(convertStatements([statement])).toEqual(expected)
+  expect(convertStatements([statement, statement])).toEqual(expected)
 })

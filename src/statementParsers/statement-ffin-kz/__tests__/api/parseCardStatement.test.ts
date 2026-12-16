@@ -1,6 +1,16 @@
 import { parseSinglePdfString, prepareCardStatementText } from '../../api'
 
 describe('parseSinglePdfString', () => {
+  it('reports layout flags without printing customer data when the card balance row is absent', () => {
+    // Report 815, build 28. An anonymized deposit header exercises the card parser's diagnostic only.
+    const header = `Выписка по депозиту "KOPILKA"
+за период с
+
+08.03.2025 по 08.04.2025 ИВАНОВ ИВАН ИВАНОВИЧ ИИН: 000000000000
+Номер счета: KZ00000B000000001KZT Валюта счета: KZT Номинальная ставка: 14.1 %`
+    expect(() => parseSinglePdfString(header)).toThrow(/^Can't parse accountId or balance from account statement\s*\{\s*hasCardTitle: false,\s*hasBalanceTable: false,\s*hasIban: true,\s*hasKztRow: false\s*\}$/)
+  })
+
   it('keeps only transaction details in parsed card statement descriptions', () => {
     const pdfText = `
 Фридом Банк Казахстан

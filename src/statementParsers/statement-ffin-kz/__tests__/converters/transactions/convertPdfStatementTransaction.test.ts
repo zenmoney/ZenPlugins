@@ -14,7 +14,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -50,7 +50,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -84,7 +84,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -118,7 +118,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZDEPOSTIKZT', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -145,7 +145,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -178,7 +178,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -206,7 +206,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT' }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -239,7 +239,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZ00000B000000002KZT', instrument: 'KZT', type: AccountType.deposit }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -273,7 +273,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZ00000B000000002KZT', instrument: 'KZT', type: AccountType.deposit }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -294,7 +294,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT', type: AccountType.ccard }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -329,7 +329,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZ43551B829618809KZT', instrument: 'KZT', type: AccountType.ccard }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }
@@ -362,7 +362,7 @@ describe('convertPdfStatementTransaction', () => {
     }
     const account = { id: 'KZCARD0001', instrument: 'KZT', type: AccountType.ccard }
 
-    const converted = convertPdfStatementTransaction(rawTransaction as any, account as any)
+    const converted = convertPdfStatementTransaction(rawTransaction, account)
     if (converted == null) {
       throw new Error('Expected conversion result')
     }

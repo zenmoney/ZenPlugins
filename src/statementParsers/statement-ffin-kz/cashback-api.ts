@@ -1,20 +1,7 @@
 import { ui } from '../../common/ui'
-import { TemporaryError, UserInteractionError } from '../../errors'
-import { CashbackSettings } from './models'
-
-// Source: https://support.bankffin.kz/ru/fiz-litsam/urovni-loialnosti-limity-i-razmery-kesbeka?questionId=999
-// Bank's published base and tokenized-payment rates; QR at Freedom POS adds 2% at every level; checked 2026-11-20.
-const loyaltyLevels = [
-  { title: 'Standard', basePercent: '1', contactlessPercent: '0.5' },
-  { title: 'Silver', basePercent: '2', contactlessPercent: '1' },
-  { title: 'Gold', basePercent: '3', contactlessPercent: '1.5' },
-  { title: 'Platinum', basePercent: '4', contactlessPercent: '2' }
-]
-
-// Calendar months use Kazakhstan time, independently of the device time zone.
-export function cashbackMonth (now: Date): string {
-  return new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 7)
-}
+import { TemporaryError } from '../../errors'
+import { loyaltyLevels, qrPercent } from './cashback-rates'
+import type { CashbackSettings } from './models'
 
 function percent (value: unknown): value is string {
   return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) && Number(value) <= 100
@@ -36,13 +23,12 @@ export function readCashbackSettings (value: unknown): CashbackSettings | null {
     level: state.level,
     basePercent: state.basePercent,
     applePayPercent: state.applePayPercent,
-    qrPercent: state.version === 1 ? (state.enabled ? '2' : '0') : state.qrPercent as string
+    qrPercent: state.version === 1 ? (state.enabled ? qrPercent : '0') : state.qrPercent as string
   }
 }
 
-export async function configureCashbacks (month: string, isInBackground: boolean): Promise<CashbackSettings> {
-  if (isInBackground) throw new UserInteractionError()
-  const qrPercent = '2'
+export async function configureCashbacks (month: string): Promise<CashbackSettings> {
+  ZenMoney.locale = 'ru'
   const options = loyaltyLevels.map(({ title, basePercent, contactlessPercent }, index) =>
     `${index + 1} — ${title}: ${basePercent}%, Apple Pay +${contactlessPercent.replace('.', ',')}%`)
   const message = [

@@ -2,13 +2,15 @@ import { AccountType, AccountOrCard, ScrapeFunc } from '../../../../types/zenmon
 import { UserInteractionError, TemporaryError } from '../../../../errors'
 import { assertCashbackPayload } from '../../../../common/cashback/validate'
 
-jest.mock('../../api', () => ({ parsePdfStatements: jest.fn() }))
-jest.mock('../../../../common/ui', () => ({ ui: { readLine: jest.fn(), alert: jest.fn() } }))
+jest.mock('../../../../documentParsers/pdf-text', () => ({
+  parseDocument: jest.fn(async () => ({ documentParserId: 'pdf-text', text: '' }))
+}))
+jest.mock('../../../../statementParsers/parseBatch', () => ({ parseBatch: jest.fn() }))
+jest.mock('../../../../common/ui', () => ({ ui: { readLine: jest.fn(), pickDocuments: jest.fn(), alert: jest.fn() } }))
 
 const { scrape } = jest.requireActual<typeof import('../../index')>('../../index')
-const { parsePdfStatements } = jest.requireMock<jest.Mocked<typeof import('../../api')>>('../../api')
+const { parseBatch } = jest.requireMock<jest.Mocked<typeof import('../../../../statementParsers/parseBatch')>>('../../../../statementParsers/parseBatch')
 const { ui } = jest.requireMock<{ ui: jest.Mocked<typeof import('../../../../common/ui').ui> }>('../../../../common/ui')
-const { cashbackMonth, configureCashbacks, readCashbackSettings } = jest.requireActual<typeof import('../../cashback-api')>('../../cashback-api')
 
 // Domain objects model orchestration only; no PDF parsing or bank response is simulated.
 const card: AccountOrCard = { id: 'card-1', type: AccountType.ccard, title: 'Card', instrument: 'KZT', syncIds: ['card-1'], balance: 10 }
@@ -19,13 +21,19 @@ let state: Record<string, unknown>
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ['performance'], now: new Date('2026-11-03T09:00:00Z') })
   jest.clearAllMocks()
-  state = {}
+  ui.readLine.mockReset()
+  state = { showHowTo: false }
   global.ZenMoney = {
     getData: jest.fn((key: string) => state[key]),
     setData: jest.fn((key: string, value: unknown) => { state[key] = value }),
+    isAccountSkipped: () => false,
     saveData: jest.fn()
   } as unknown as typeof ZenMoney
-  jest.mocked(parsePdfStatements).mockResolvedValue([{ account: card, transactions: [] }])
+  ui.pickDocuments.mockResolvedValue([new Blob(['file'], { type: 'application/pdf' })])
+  parseBatch.mockResolvedValue({
+    fileDecisions: [{ fileId: '0', status: 'handled' }],
+    statementData: { accounts: [card], transactions: [] }
+  })
 })
 
 afterEach(() => {
@@ -38,6 +46,7 @@ describe('[model] monthly cashback workflow', () => {
     jest.mocked(ui.readLine).mockResolvedValueOnce('3')
     const first = await scrape({ ...args, preferences: { login: '', password: '' } })
     assertCashbackPayload(first.cashbacks)
+    expect(first.cashbacks.cashbacks[0].reward).toEqual({ type: 'percent', value: '3', unit: 'PERCENT' })
     expect(ui.readLine).toHaveBeenCalledTimes(1)
     expect(state.cashbackSettings).toEqual({ version: 1, month: '2026-11', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '1.5', qrPercent: '2' })
     expect(ZenMoney.locale).toBe('ru')
@@ -54,7 +63,10 @@ describe('[model] monthly cashback workflow', () => {
   })
 
   it('does not open a wizard for a non-card domain account', async () => {
-    jest.mocked(parsePdfStatements).mockResolvedValue([{ account: { ...card, type: AccountType.checking }, transactions: [] }])
+    parseBatch.mockResolvedValue({
+      fileDecisions: [{ fileId: '0', status: 'handled' }],
+      statementData: { accounts: [{ ...card, type: AccountType.checking }], transactions: [] }
+    })
     const result = await scrape({ ...args, preferences: { login: '', password: '' } })
     expect(result).toEqual({ accounts: [{ ...card, type: AccountType.checking }], transactions: [] })
     expect(ui.readLine).not.toHaveBeenCalled()
@@ -71,28 +83,38 @@ describe('[model] monthly cashback workflow', () => {
     expect(state.cashbackSettings).toBeUndefined()
   })
 
-  it('requires new input next month and guards background UI', async () => {
+  it('guards background UI even when the previous level has expired', async () => {
     state.cashbackSettings = { version: 1, month: '2026-10', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '0', qrPercent: '2' }
     await expect(scrape({ ...args, isInBackground: true, preferences: { login: '', password: '' } })).rejects.toBeInstanceOf(UserInteractionError)
+    expect(ui.pickDocuments).not.toHaveBeenCalled()
     expect(ui.readLine).not.toHaveBeenCalled()
   })
 
-  it('does not turn a PDF loading failure into a successful cashback-only import', async () => {
-    const error = new Error('PDF read failed')
-    jest.mocked(parsePdfStatements).mockRejectedValue(error)
-    await expect(scrape({ ...args, preferences: { login: '', password: '' } })).rejects.toBe(error)
+  it('skips the level prompt when a mixed selection will fail the single-bank import', async () => {
+    ui.pickDocuments.mockResolvedValueOnce([new Blob(['first']), new Blob(['second'])])
+    parseBatch.mockResolvedValueOnce({
+      fileDecisions: [{ fileId: '0', status: 'handled' }, { fileId: '1', status: 'notApplicable' }],
+      statementData: { accounts: [card], transactions: [] }
+    })
+    await expect(scrape({ ...args, preferences: { login: '', password: '' } })).rejects.toBeInstanceOf(TemporaryError)
     expect(ui.readLine).not.toHaveBeenCalled()
     expect(state.cashbackSettings).toBeUndefined()
   })
 
-  it('remembers an explicit monthly opt-out without publishing an empty snapshot', async () => {
-    jest.mocked(ui.readLine).mockResolvedValueOnce('0')
-    const first = await scrape({ ...args, preferences: { login: '', password: '' } })
-    expect(first).toEqual({ accounts: [card], transactions: [] })
-    expect(ui.readLine).toHaveBeenCalledTimes(1)
-    jest.mocked(ui.readLine).mockClear()
-    expect(await scrape({ ...args, preferences: { login: '', password: '' } })).toEqual(first)
+  it('accepts a card statement larger than one megabyte when the PDF reader succeeds', async () => {
+    ui.pickDocuments.mockResolvedValueOnce([new Blob([new Uint8Array(1024 * 1024)], { type: 'application/pdf' })])
+    ui.readLine.mockResolvedValueOnce('3')
+    const result = await scrape({ ...args, preferences: { login: '', password: '' } })
+    expect(result.accounts).toEqual([card])
+    assertCashbackPayload(result.cashbacks)
+  })
+
+  it('does not turn a statement parsing failure into a successful cashback-only import', async () => {
+    const error = new Error('Statement parsing failed')
+    parseBatch.mockRejectedValueOnce(error)
+    await expect(scrape({ ...args, preferences: { login: '', password: '' } })).rejects.toBe(error)
     expect(ui.readLine).not.toHaveBeenCalled()
+    expect(state.cashbackSettings).toBeUndefined()
   })
 
   it('allows explicit reconfiguration in the same month', async () => {
@@ -103,28 +125,13 @@ describe('[model] monthly cashback workflow', () => {
     expect(state.cashbackSettings).toEqual({ version: 1, month: '2026-11', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '1.5', qrPercent: '2' })
   })
 
-  it.each([
-    ['1', 'Standard', '1', '0.5'],
-    ['2', 'Silver', '2', '1'],
-    ['3', 'Gold', '3', '1.5'],
-    ['4', 'Platinum', '4', '2']
-  ])('fills published rates for level choice %s without percentage input', async (choice, level, basePercent, applePayPercent) => {
-    // The official bank table is the expectation; prompts collect only a numbered level choice.
-    jest.mocked(ui.readLine).mockResolvedValueOnce(choice)
-    expect(await configureCashbacks('2026-11', false)).toEqual({
-      version: 1, month: '2026-11', enabled: true, level, basePercent, applePayPercent, qrPercent: '2'
-    })
-  })
-
-  it('migrates saved settings by dropping fuel overrides and adding the QR condition', () => {
-    // Old locally saved settings must not keep publishing the removed fuel rule.
-    expect(readCashbackSettings({ version: 1, month: '2026-11', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '1.5', fuelPercent: '5' })).toEqual({
-      version: 1, month: '2026-11', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '1.5', qrPercent: '2'
-    })
-  })
-
-  it('uses Kazakhstan month boundaries, not the device calendar', () => {
-    expect(cashbackMonth(new Date('2026-10-31T18:59:59Z'))).toBe('2026-10')
-    expect(cashbackMonth(new Date('2026-10-31T19:00:00Z'))).toBe('2026-11')
+  it('keeps the previous level if the user cancels reconfiguration', async () => {
+    const preferences = { login: '', password: '' }
+    ui.readLine.mockResolvedValueOnce('3').mockResolvedValueOnce(null)
+    const first = await scrape({ ...args, preferences })
+    assertCashbackPayload(first.cashbacks)
+    await expect(scrape({ ...args, preferences: { ...preferences, reconfigureCashbacks: true } })).rejects.toBeInstanceOf(TemporaryError)
+    await expect(scrape({ ...args, preferences })).resolves.toEqual(first)
+    expect(ui.readLine).toHaveBeenCalledTimes(2)
   })
 })

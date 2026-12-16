@@ -1,35 +1,30 @@
-import { generateUUID } from '../../common/utils'
-import { StatementTransaction, ObjectWithAnyProps, ParsedStatement } from './models'
+import { StatementTransaction, ParsedStatement } from './models'
 import { AccountOrCard, AccountType, DepositOrLoan } from '../../types/zenmoney'
-import { openWebViewAndInterceptRequest } from '../../common/network'
-import { TemporaryError } from '../../errors'
-import { parsePdf } from '../../common/pdfUtils'
-
-function getRegexpMatch (regExps: RegExp[], text: string, flags?: string): RegExpMatchArray | null {
-  let match = null
-  regExps.find((regExp: RegExp) => {
-    match = text.match(new RegExp(regExp, flags))
-    return match !== null
-  })
-  return match
-}
 
 function parseAccountIdAndBalance (text: string): { accountId: string, balance: number } {
   // Валюта счета:KZT, USD, EUR, RUB, CNY, TRY, AED Дата:01.01.2025 Номер счётаВалютаОстаток KZ123456789012345678 KZT 19,455.00 ₸
-  const match = getRegexpMatch([
-    /([A-Z]{2}\d{2}[A-Z0-9]{16})\s+KZT\s+([0-9,.\s]+)/
-  ], text)
-  assert(typeof match?.[1] === 'string', 'Can\'t parse accountId from account statement')
-  assert(typeof match?.[2] === 'string', 'Can\'t parse balance from account statement')
+  const match = text.match(/([A-Z]{2}\d{2}[A-Z0-9]{16})\s+KZT\s+([0-9][0-9,.\t \u00a0\u202f]*)/)
+  if (match == null) {
+    assert(false, 'Can\'t parse accountId or balance from account statement', {
+      hasCardTitle: /Выписка по карте/i.test(text),
+      hasBalanceTable: /Номер сч[её]та\s*Валюта\s*Остаток/i.test(text),
+      hasIban: /\b[A-Z]{2}\d{2}[A-Z0-9]{16}\b/.test(text),
+      hasKztRow: /\b[A-Z]{2}\d{2}[A-Z0-9]{16}\s+KZT\b/.test(text)
+    })
+  }
+  const amount = match[2].replace(/\s/g, '')
+  assert(/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount), 'Invalid KZT statement balance')
+  const balance = Number(amount.replace(/,/g, ''))
+  assert(Number.isFinite(balance), 'Invalid KZT statement balance')
   return {
     accountId: match[1],
-    balance: parseFloat(match[2].replace(/\s/g, '').replace(',', ''))
+    balance
   } // KZ123456789012345, 19,455.00 ₸
 }
 
 function parseDateFromPdfText (text: string): string {
   const match = text.match(/^(\d{2}).(\d{2}).(\d{2,4})/)
-  assert(match !== null, 'Can\'t parse date from pdf string', text)
+  assert(match !== null, 'Invalid statement date')
   return `${match[3].length === 2 ? '20' + match[3] : match[3]}-${match[2]}-${match[1]}T00:00:00.000`
 }
 
@@ -213,7 +208,7 @@ function parseTransactions (text: string, statementUid: string): StatementTransa
     const match = str.match(/^(\d{2}\.\d{2}\.\d{4})\s?([-+]\s?[\d.,]+)\s?([₸$€£¥₺₽])?\s?([A-Z]{3})\s?(.+)$/)
     const currencyCode = match?.[4] ?? ''
 
-    assert(match !== null, `Can't parse transaction: ${str}`)
+    assert(match !== null, 'Invalid card statement transaction')
 
     const date = parseDateFromPdfText(match[1])
     const amount = match[2] !== undefined ? match[2].replace(/\s/g, '').replace(',', '') : '' // Убираем пробелы и запятые
@@ -234,7 +229,7 @@ function parseTransactions (text: string, statementUid: string): StatementTransa
   })
 }
 
-export function parseSinglePdfString (text: string, statementUid?: string): { account: AccountOrCard, transactions: StatementTransaction[] } {
+export function parseSinglePdfString (text: string, statementUid = 'statement'): { account: AccountOrCard, transactions: StatementTransaction[] } {
   const { accountId, balance } = parseAccountIdAndBalance(text)
   const rawAccount: AccountOrCard = {
     balance,
@@ -245,15 +240,7 @@ export function parseSinglePdfString (text: string, statementUid?: string): { ac
     savings: false,
     syncIds: parseCardNumber(text) !== '' ? [parseCardNumber(text)] : [accountId]
   }
-  const rawTransactions = parseTransactions(text, statementUid ?? generateUUID())
-  const parsedContent = {
-    account: rawAccount,
-    transactions: rawTransactions
-  }
-  if (typeof statementUid !== 'string') {
-    console.log('PDF successfully parsed', parsedContent)
-  }
-  return parsedContent
+  return { account: rawAccount, transactions: parseTransactions(text, statementUid) }
 }
 
 export function splitCardStatements (text: string): string[] {
@@ -345,10 +332,12 @@ export function prepareCardStatementText (text: string): string {
   return `${header}\n\n${transactionsText}`
 }
 
-function calculateEndDateOffset (startDate: Date | null, endDate: Date | null): { interval: 'day' | 'month' | 'year', offset: number } {
-  if (startDate == null || endDate == null) {
-    return { interval: 'month', offset: 12 }
+function calculateEndDateOffset (startDate: Date, endDate: Date | null, termMonths: number | null): { interval: 'day' | 'month' | 'year', offset: number } {
+  if (termMonths != null) {
+    assert(termMonths > 0, 'Invalid deposit term')
+    return termMonths % 12 === 0 ? { interval: 'year', offset: termMonths / 12 } : { interval: 'month', offset: termMonths }
   }
+  assert(endDate != null, 'Missing deposit term and end date')
   const diffMs = endDate.getTime() - startDate.getTime()
   const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)))
   const diffMonths = Math.max(1, Math.round(diffDays / 30.44))
@@ -367,10 +356,9 @@ function getDepositSyncId (accountId: string): string {
   return accountId.match(/KZ[A-Z0-9]{15}/)?.[0] ?? accountId
 }
 
-export function parseDepositPdfString (text: string, statementUid?: string): { account: DepositOrLoan, transactions: StatementTransaction[] } {
-  const uid = statementUid ?? generateUUID()
+export function parseDepositPdfString (text: string, statementUid = 'statement'): { account: DepositOrLoan, transactions: StatementTransaction[] } {
   const accountIdMatch = text.match(/Номер счета:\s*([A-Z0-9]+)/i)
-  assert(accountIdMatch?.[1] != null, 'Не удалось найти номер счета во выписке по депозиту')
+  assert(accountIdMatch?.[1] != null, 'Missing deposit account number')
   const accountId = accountIdMatch[1]
 
   const instrumentFromId = accountId.match(/([A-Z]{3})$/)?.[1]
@@ -389,9 +377,11 @@ export function parseDepositPdfString (text: string, statementUid?: string): { a
 
   const startDateStr = text.match(/Дата открытия:\s*(\d{2}\.\d{2}\.\d{4})/i)?.[1]
   const endDateStr = text.match(/Дата завершения:\s*(\d{2}\.\d{2}\.\d{4})/i)?.[1]
-  const startDate = startDateStr != null ? new Date(parseDateFromPdfText(startDateStr)) : null
+  assert(startDateStr != null, 'Missing deposit opening date')
+  const startDate = new Date(parseDateFromPdfText(startDateStr))
   const endDate = endDateStr != null ? new Date(parseDateFromPdfText(endDateStr)) : null
-  const { interval: endDateOffsetInterval, offset: endDateOffset } = calculateEndDateOffset(startDate, endDate)
+  const termMonths = text.match(/Срок депозита:\s*(\d+)\s+месяц/i)?.[1]
+  const { interval: endDateOffsetInterval, offset: endDateOffset } = calculateEndDateOffset(startDate, endDate, termMonths == null ? null : Number(termMonths))
 
   const depositAccount: DepositOrLoan = {
     id: accountId,
@@ -400,7 +390,7 @@ export function parseDepositPdfString (text: string, statementUid?: string): { a
     instrument,
     syncIds: [getDepositSyncId(accountId)],
     balance,
-    startDate: startDate ?? new Date(),
+    startDate,
     startBalance,
     capitalization: true,
     percent,
@@ -431,10 +421,7 @@ export function parseDepositPdfString (text: string, statementUid?: string): { a
       .replace(/[−–—]/g, '-')
       .replace(/[＋]/g, '+')
     const amountMatches = [...sanitizedBody.matchAll(/(?:^|\s)([+-]?\s*[\d\s.,]+)\s*(\$|€|₸|т|[A-Z]{3})/gi)]
-    if (amountMatches.length === 0) {
-      console.warn('Не удалось распарсить строку депозита', `${dateStr} ${normalizedBody}`)
-      continue
-    }
+    assert(amountMatches.length > 0, 'Missing deposit statement transaction amount')
     const currencyToInstrument = (currency: string): string => {
       const upper = currency.toUpperCase()
       if (upper === '₸' || upper === 'Т' || upper === 'KZT') return 'KZT'
@@ -460,7 +447,7 @@ export function parseDepositPdfString (text: string, statementUid?: string): { a
       originalAmount: `${normalizedAmount} ${instrument}`,
       amount: normalizedAmount,
       description: description === '' ? null : description,
-      statementUid: uid,
+      statementUid,
       originString: normalizeStatementArtifacts(`${dateStr} ${normalizedBody}`)
     })
   }
@@ -471,71 +458,16 @@ export function parseDepositPdfString (text: string, statementUid?: string): { a
   }
 }
 
-async function showHowTo (): Promise<ObjectWithAnyProps> {
-  let result
-  if (ZenMoney.getData('showHowTo') !== false) {
-    const url = 'https://api.zenmoney.app/plugins/ffin-kz/how-to/'
-    try {
-      result = await openWebViewAndInterceptRequest({
-        url,
-        intercept: (request) => {
-          console.log('Intercepted url: ', request.url)
-          return request.url.includes('plugins/ffin-kz/callback/')
-        }
-      })
-      ZenMoney.setData('showHowTo', false)
-      ZenMoney.saveData()
-    } catch (e) {
-      console.debug(e)
-    }
+export function parseStatement (text: string, fileId: string): ParsedStatement[] {
+  if (/Выписка по депозиту/i.test(text)) {
+    const end = /Выписка по депозиту[^\n]*\s+за период с\s+[\d.]+\s+по\s+(\d{2}\.\d{2}\.\d{4})/i.exec(text)?.[1]
+    return [{ ...parseDepositPdfString(text, fileId), balanceDate: end === undefined ? undefined : parseDateFromPdfText(end) }]
   }
-  return { shouldPickDocs: result }
-}
-
-export async function parsePdfStatements (): Promise<ParsedStatement[] | null> {
-  await showHowTo()
-  const blob = await ZenMoney.pickDocuments(['application/pdf'], true)
-  if (blob.length === 0) {
-    throw new TemporaryError('Выберите один или несколько файлов в формате .pdf')
-  }
-  for (const { size, type } of blob) {
-    if (type !== 'application/pdf') {
-      throw new TemporaryError('Выписка должна быть в расширении .pdf')
-    } else if (size >= 1000 * 1000) {
-      throw new TemporaryError('Максимальный размер файла - 1 мб')
+  return splitCardStatements(text).map(part => {
+    const date = /Дата:[ \t]*(\d{2}\.\d{2}\.\d{4})/.exec(part)?.[1]
+    return {
+      ...parseSinglePdfString(prepareCardStatementText(part), fileId),
+      balanceDate: date === undefined ? undefined : parseDateFromPdfText(date)
     }
-  }
-  const pdfStrings = await readPdfTextsSequentially(blob)
-  const result: ParsedStatement[] = []
-  for (const textItem of pdfStrings) {
-    if (!/Фридом Банк Казахстан/i.test(textItem)) {
-      throw new TemporaryError('Похоже, это не выписка Freedom Bank KZ')
-    }
-    if (/Выписка по депозиту/i.test(textItem)) {
-      const date = /Выписка по депозиту[^\n]*за период с \d{2}\.\d{2}\.\d{4} по (\d{2}\.\d{2}\.\d{4})/i.exec(textItem.trim())?.[1]
-      result.push({ ...parseDepositPdfString(textItem), balanceDate: date === undefined ? undefined : parseDateFromPdfText(date) })
-      continue
-    }
-    const cardStatements = splitCardStatements(textItem)
-    for (const cardStatementText of cardStatements) {
-      const date = /^Дата:[ \t]*(\d{2}\.\d{2}\.\d{4})/m.exec(cardStatementText)?.[1]
-      result.push({
-        ...parseSinglePdfString(prepareCardStatementText(cardStatementText)),
-        balanceDate: date === undefined ? undefined : parseDateFromPdfText(date)
-      })
-    }
-  }
-  return result
-}
-
-export async function readPdfTextsSequentially (
-  blobs: Array<{ arrayBuffer: () => Promise<ArrayBuffer> }>,
-  parsePdfFn: typeof parsePdf = parsePdf
-): Promise<string[]> {
-  const pdfStrings: string[] = []
-  for (const pdfBlob of blobs) {
-    const { text } = await parsePdfFn(pdfBlob)
-    pdfStrings.push(text)
-  }
-  return pdfStrings
+  })
 }

@@ -6,7 +6,7 @@ import { partnerCashbackOffers } from '../cashback-partners'
 import { describeCashbackLimits } from '../cashback-limits'
 
 // Source: zenmoney/cashbacks, src/Freedom Bank-kz_15492/categories.
-// Bundled mappings are deliberately offline; they are not refreshed during scrape.
+// The bundled catalog is available offline during statement import.
 export function convertCashbacks (accounts: Account[], settings: CashbackSettings): PluginCashbacksPayload | undefined {
   const ids = Array.from(new Set(accounts.filter(account => account.type === AccountType.ccard).map(account => account.id)))
   if (!settings.enabled || ids.length === 0) return undefined
