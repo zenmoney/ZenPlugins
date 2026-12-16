@@ -49,6 +49,10 @@ async function fetchApi (url: string, options?: FetchOptions): Promise<FetchResp
     })
 }
 
+function listResponseContext (response: FetchResponse): { status: number, rowCount: number | null } {
+  return { status: response.status, rowCount: Array.isArray(response.body) ? response.body.length : null }
+}
+
 async function getSaltedPassword (login: string, password: string): Promise<string> {
   const salt = login.toLowerCase().padEnd(8, '\0')
   const saltedPassword = await argon2.hash({
@@ -183,7 +187,7 @@ export async function fetchAllAccounts (auth: Auth): Promise<AccountBalanceRespo
   if (response.status === 401 && get(response.body, 'Message') === SESSION_REJECTED_MESSAGE) {
     throw new SessionExpiredError('Raiffeisen rejected the session cookies')
   }
-  assert(isArray(response.body), 'cant get accounts array', response)
+  assert(isArray(response.body), 'cant get accounts array', listResponseContext(response))
   return response.body
 }
 
@@ -241,7 +245,7 @@ async function fetchAccountTurnover (accountNumber: string, productCoreID: strin
     }
   }) as FetchResponse & { body: GetAccountTransactionsResponse[][] }
 
-  assert(isArray(response.body), 'cant get transactions array', response)
+  assert(isArray(response.body), 'cant get transactions array', listResponseContext(response))
 
   return response.body.length > 0 ? response.body[0] : []
 }
@@ -305,7 +309,7 @@ export async function fetchTransactionsInProgress (accountNumber: string, auth: 
     }
   }) as FetchResponse & { body: string[][] }
 
-  assert(isArray(response.body), 'cant get transaction details', response)
+  assert(isArray(response.body), 'cant get transaction details', listResponseContext(response))
   return response.body.reverse()
 }
 
@@ -331,7 +335,7 @@ export async function fetchAllCards (auth: Auth): Promise<CardListResponse[]> {
     }
   }) as FetchResponse & { body: CardListResponse[] }
 
-  assert(isArray(response.body), 'cant get cards array', response)
+  assert(isArray(response.body), 'cant get cards array', listResponseContext(response))
   return response.body
 }
 
@@ -362,7 +366,7 @@ export async function fetchCardBalances (cardID: string, cardType: string, auth:
     }
   }) as FetchResponse & { body: CardBalanceResponse[] }
 
-  assert(isArray(response.body), 'cant get card balance', response)
+  assert(isArray(response.body), 'cant get card balance', listResponseContext(response))
   return response.body
 }
 
@@ -401,9 +405,9 @@ export async function fetchCardTransactions (cardID: string, cardType: string, a
       }
     }) as FetchResponse & { body: CardTransactionResponse[][] }
 
-    assert(isArray(response.body), 'cant get card transactions array', response)
+    assert(isArray(response.body), 'cant get card transactions array', listResponseContext(response))
     if (response.body.length > 0) {
-      assert(isArray(response.body[0]), 'cant get card transactions array', response)
+      assert(isArray(response.body[0]), 'cant get card transactions array', listResponseContext(response))
       transactions.push(...response.body[0])
     }
   }

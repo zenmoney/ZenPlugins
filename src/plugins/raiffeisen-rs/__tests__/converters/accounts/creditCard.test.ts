@@ -1,6 +1,11 @@
 import { AccountType } from '../../../../../types/zenmoney'
 import { convertCreditCard, isCreditCard, isPrimaryCard } from '../../../converters'
 
+// Card-list fields used to route VISA DEBIT PREMIUM in reports 250146 and 251632, build 54.
+it('leaves a debit card in the current-account flow even when its category is CREDIT', () => {
+  expect(isCreditCard({ CardCategoryCode: 'CREDIT', CreditCardFlag: 0 })).toBe(false)
+})
+
 // Source: Raiffeisen Online web DataService responses captured 2026-12-02 (requests sent without gridName, as the plugin does).
 // Personal names, account, card and identity numbers are replaced with consistent public-safe values.
 describe('convertCreditCard', () => {

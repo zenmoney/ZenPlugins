@@ -259,8 +259,12 @@ export function addDebitCardSyncIds (accounts: RaiffAccount[], balances: CardBal
   }
 }
 
-export function isCreditCard (card: CardListResponse): boolean {
-  return card.CardCategoryCode === 'CREDIT'
+export function isCreditCard (card: Pick<CardListResponse, 'CardCategoryCode' | 'CreditCardFlag'>): boolean {
+  if (card.CardCategoryCode !== 'CREDIT') {
+    return false
+  }
+  assert(card.CreditCardFlag === 0 || card.CreditCardFlag === 1, 'unexpected credit card flag', card.CreditCardFlag)
+  return card.CreditCardFlag === 1
 }
 
 export function isPrimaryCard (card: Pick<CardListResponse, 'PrimarySupplementary'>): boolean {
