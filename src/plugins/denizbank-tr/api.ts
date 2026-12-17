@@ -8,6 +8,7 @@ import { generateUUID } from '../../common/utils'
 import get, { getOptString, getOptNumber } from '../../types/get'
 import { BankMessageError, InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryError, UserInteractionError } from '../../errors'
 import { solveCaptcha } from './captcha'
+import versionScript from './version.webview.ts?format=iife&globalName=DenizVersion&bundle'
 
 const PUSH_CHECK_INTERVAL_MS = 5000
 const PUSH_ALERT = 'Tamam düğmesine dokunduktan sonra MobilDeniz uygulamasına bir giriş bildirimi gönderilecek. Girişi tamamlamak için bildirimi onaylayın.'
@@ -290,10 +291,7 @@ export class DenizBankApi {
         sanitizeRequestLog: { url: true, headers: { authorization: true, cookie: true, 'set-cookie': true, 'x-token': true, referer: true } }
       })
       await view.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-      const version = await view.evaluate(() => {
-        const value = (globalThis as { versionInfo?: unknown }).versionInfo
-        return typeof value === 'string' ? value : ''
-      })
+      const version = await view.evaluate<string>(`${versionScript}\nDenizVersion.version`)
       console.assert(/^\d{8}\.\d+$/.test(version), 'Could not determine Janus application version')
       return `JanusIB-${version}-`
     } finally {

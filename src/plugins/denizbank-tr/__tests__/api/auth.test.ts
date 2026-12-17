@@ -1,5 +1,6 @@
 import crypto from 'crypto-js'
 import fetchMock from 'fetch-mock'
+import { runInNewContext } from 'node:vm'
 import type { Session } from '../../api'
 
 // The esbuild transform does not hoist jest.mock, and a module registry reset gives new instances of ui and the
@@ -22,7 +23,13 @@ class VersionView {
     if (VersionView.failure != null) throw VersionView.failure
   }
 
-  async evaluate (): Promise<string> { return VersionView.version }
+  async evaluate (source: string): Promise<unknown> {
+    // Build 74, reports 273234 and 276335. A serialized callback can reference the plugin's
+    // obfuscation helpers. Only standalone page source can read the version in this realm.
+    expect(typeof source).toBe('string')
+    return runInNewContext(source, { versionInfo: VersionView.version })
+  }
+
   async close (): Promise<void> {}
 }
 
