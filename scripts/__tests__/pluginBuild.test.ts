@@ -374,6 +374,75 @@ test('[model] XML builds discover optional settings and remove stale artifacts w
   }
 })
 
+// The ordered profile is a build artifact, never part of the client manifest or runtime.
+test('[model] cached XML builds pick up merchant format additions, edits and removal', async () => {
+  const directory = path.join(temporary, 'fixture-bank')
+  const cache = path.join(temporary, 'cache')
+  fs.mkdirSync(directory)
+  fs.writeFileSync(path.join(directory, 'ZenmoneyManifest.xml'), '<provider><id>fixture-bank</id><company>42</company></provider>')
+  fs.writeFileSync(path.join(directory, 'index.js'), 'export function main () {}')
+  const source = path.join(directory, 'merchantFormats.ts')
+  const output = await build(directory, 'xml', cache)
+  const profile = path.join(output, 'merchantFormats.json')
+  const script = fs.readFileSync(path.join(output, 'index.js'))
+  const xml = fs.readFileSync(path.join(output, 'ZenmoneyManifest.xml'), 'utf8')
+  expect(fs.existsSync(profile)).toBe(false)
+
+  for (const formats of [['c{3,13}mCC', 'm c{3,13} CCC'], ['m c', 'c{3,13}mCC']]) {
+    fs.writeFileSync(source, `export const merchantFormats: string[] = ${JSON.stringify(formats)}`)
+    await build(directory, 'xml', cache)
+    expect(JSON.parse(fs.readFileSync(profile, 'utf8'))).toEqual(formats)
+    expect(fs.readFileSync(path.join(output, 'index.js')).equals(script)).toBe(true)
+    expect(fs.readFileSync(path.join(output, 'ZenmoneyManifest.xml'), 'utf8')).toBe(xml)
+  }
+  fs.unlinkSync(source)
+  await build(directory, 'xml', cache)
+  expect(fs.readdirSync(output).sort()).toEqual(['ZenmoneyManifest.xml', 'index.js'])
+})
+
+// A bank profile requires a valid export, format and company.
+test.each([
+  { problem: 'a dangling symlink', source: null },
+  { problem: 'a missing named export', source: "export default ['m c']" },
+  { problem: 'a non-array export', source: "export const merchantFormats = 'm c'" },
+  {
+    problem: 'an invalid city width',
+    source: "export const merchantFormats = ['mc{1,1000}']",
+    error: /3 <= min <= max <= 30/
+  },
+  {
+    problem: 'an invalid company',
+    source: "export const merchantFormats = ['m c']",
+    company: '<company>42abc</company>',
+    error: /42abc/
+  }
+])('[model] XML builds reject merchantFormats.ts with $problem', async ({ source, company = '<company>42</company>', error }) => {
+  const directory = path.join(temporary, 'fixture-bank')
+  fs.mkdirSync(directory)
+  fs.writeFileSync(path.join(directory, 'ZenmoneyManifest.xml'), `<provider><id>fixture-bank</id>${company}</provider>`)
+  fs.writeFileSync(path.join(directory, 'index.js'), 'export function main () {}')
+  const profile = path.join(directory, 'merchantFormats.ts')
+  if (source === null) {
+    fs.symlinkSync('missing.ts', profile)
+    await expect(build(directory, 'xml')).rejects.toThrow('merchantFormats.ts')
+  } else {
+    fs.writeFileSync(profile, source)
+    await expect(build(directory, 'xml')).rejects.toThrow(error ?? /merchantFormats/)
+  }
+})
+
+// A misplaced profile must not disappear silently from a non-bank package.
+test.each(['file', 'dangling symlink'])('[model] module builds reject merchantFormats.ts as a %s', async kind => {
+  const directory = path.join(temporary, 'fixture-ru')
+  fs.mkdirSync(directory)
+  fs.writeFileSync(path.join(directory, 'ZenmoneyManifest.ts'), "export const manifest = { id: 'fixture-ru', countryCodes: [], capabilities: { fetchReceipt: {} } }")
+  fs.writeFileSync(path.join(directory, 'index.ts'), 'export async function fetchReceipt () {}')
+  const profile = path.join(directory, 'merchantFormats.ts')
+  if (kind === 'file') fs.writeFileSync(profile, "export const merchantFormats = ['m c']")
+  else fs.symlinkSync('missing.ts', profile)
+  await expect(build(directory, 'ts')).rejects.toThrow('merchantFormats.ts is only supported for bank plugins')
+})
+
 // A legacy XML ID can differ from its source directory and still occupy a catalog ID.
 test('[model] a scrape manifest cannot publish a reserved statement parser ID', async () => {
   const directory = path.join(temporary, 'fixture-bank')
