@@ -3,7 +3,7 @@ import qs from 'querystring'
 import { dateInTimezone, toISODateString } from '../../common/dateUtils'
 import { fetch } from '../../common/network'
 import { retry, RetryError } from '../../common/retry'
-import { generateRandomString } from '../../common/utils'
+import { delay, generateRandomString } from '../../common/utils'
 import { InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryError, UserInteractionError } from '../../errors'
 
 const BASE_URL = 'https://superapp.sensebank.com.ua/mob'
@@ -84,7 +84,7 @@ async function fetchApi (url, options, auth) {
   }
   let result
   try {
-    result = await retry({ // sometimes they give us html with text "loading" instead of json
+    result = await retry({
       getter: async () => {
         const response = await fetch(BASE_URL + url, {
           ...options,
@@ -101,7 +101,13 @@ async function fetchApi (url, options, auth) {
 
         return response
       },
-      predicate: response => typeof response.body !== 'string' || response.status !== 200,
+      predicate: ({ status, body }) => {
+        if (status !== 200) return true
+        // The bank sometimes responds with an HTML loading page instead of JSON.
+        if (typeof body === 'string') return false
+        return !(url.startsWith('/card/product/details?') && body?.payload === null && body.message === null &&
+          (body.code === 'error.data.request' || body.code === 'fail.general.error'))
+      },
       maxAttempts: 2,
       delayMs: 1000
     })
@@ -409,6 +415,7 @@ async function fetchAccountTypeWithDetails (auth, productType) {
     headers: STYLE_HEADERS
   }, auth)
   assertResponseCodeOk(generalResponse)
+  console.assert(Array.isArray(generalResponse.body.payload?.shortcuts), 'Missing Sense product list', { productType })
   const result = uniqBy(generalResponse.body.payload.shortcuts, 'product.productId')
   return await Promise.all(result.map(async shortcut => {
     const detailsResponse = await fetchApi(`/${productType}/product/details?${qs.stringify({ productId: shortcut.product.productId })}`, {
@@ -421,9 +428,15 @@ async function fetchAccountTypeWithDetails (auth, productType) {
 }
 
 export async function fetchAccounts (auth) {
-  return flatten(await Promise.all(['deposit', 'card', 'cardSME', 'credit', 'account'].map(async typeName => {
-    return await fetchAccountTypeWithDetails(auth, typeName)
-  })))
+  const types = ['deposit', 'card', 'cardSME', 'credit', 'account']
+  const load = async () => flatten(await Promise.all(types.map(type => fetchAccountTypeWithDetails(auth, type))))
+  let products = await load()
+  if (products.length === 0) {
+    await delay(1000)
+    products = await load()
+    console.assert(products.length > 0, 'Sense returned no products after reloading all lists')
+  }
+  return products
 }
 
 async function fetchAccountTypeTransactions (auth, productType, productId, fromDate, toDate) {
