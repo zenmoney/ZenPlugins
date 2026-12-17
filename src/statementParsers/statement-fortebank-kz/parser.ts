@@ -2,7 +2,7 @@ import { ParsedSections, ParsedHeader, ParsedTransaction, ParsedTransactionDetai
 
 import { KNOWN_OPERATIONS } from './constants'
 
-import { normalizeText } from './utils'
+import { normalizeText, readHeaderAccountNumber } from './utils'
 
 // Re-export for compatibility if needed, but better to update consumers.
 // For now, let's just use them internally and let consumers update their imports.
@@ -55,8 +55,7 @@ export function splitSections (text: string, locale: Locale): ParsedSections {
 export function parseHeader (text: string, locale: Locale): ParsedHeader {
   const normalized = normalizeText(text)
 
-  const ibanMatch = normalized.match(/KZ[0-9A-Z]{18}/)
-  const accountNumber = ibanMatch !== null ? ibanMatch[0] : undefined
+  const accountNumber = readHeaderAccountNumber(normalized)
 
   const currencyMatch = normalized.match(/\b(KZT|USD|EUR|RUB|GBP)\b/)
   const currency = currencyMatch !== null ? currencyMatch[0] : undefined

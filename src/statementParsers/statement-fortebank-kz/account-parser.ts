@@ -2,7 +2,7 @@ import { ParsedHeader, ParsedTransaction, ParsedTransactionDetails } from './mod
 
 import { KNOWN_OPERATIONS } from './constants'
 
-import { normalizeText, parseNumber } from './utils'
+import { normalizeText, parseNumber, readHeaderAccountNumber } from './utils'
 
 function normalizeCompactText (text: string): string {
   return text
@@ -40,8 +40,7 @@ export function parseAccountHeader (text: string): ParsedHeader {
 
   const headerText = headerLines.join('\n')
 
-  const ibanMatch = headerText.match(/KZ[0-9A-Z]{18}/)
-  if (ibanMatch != null) res.accountNumber = ibanMatch[0]
+  res.accountNumber = readHeaderAccountNumber(headerText)
 
   const currencyMatch = headerText.match(/\(([A-Z]{3})\)/)
   if (currencyMatch != null) res.currency = currencyMatch[1]
