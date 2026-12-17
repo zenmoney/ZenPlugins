@@ -3,7 +3,8 @@ import _ from 'lodash'
 export function parseTransactions (text) {
   const transactionListRegex = /Комиссия\s+No\s+карточки\/счета\s+(?:Выписка\s+по\s+счету:\s+KZ\d+[^\S\r\n]*\d*)?([\s\S]+?)(?:(?:Дата\s+проведения)|(?:Место\s+печати))/g
   const transactionListText = [...text.matchAll(transactionListRegex)].map(match => match[1].trim()).join('\n')
-  const transactionRegex = /(\d{2}\.\d{2}\.\d{4})\s+(\d{2}\.\d{2}\.\d{4})\s+([\s\S]+?)\s+(-?)\s*([\d\s]+,\d{2})\s+([A-Z]{0,3})\s*(-?)\s*([\d\s]+,\d{2})\s+(-?)\s*([\d\s]+,\d{2})\s+(-?)\s*([\d\s]+,\d{2})\s*([KZ\d*]+)?/g
+  // An empty final column must not consume the day of the next operation.
+  const transactionRegex = /(\d{2}\.\d{2}\.\d{4})\s+(\d{2}\.\d{2}\.\d{4})\s+([\s\S]+?)\s+(-?)\s*([\d\s]+,\d{2})\s+([A-Z]{0,3})\s*(-?)\s*([\d\s]+,\d{2})\s+(-?)\s*([\d\s]+,\d{2})\s+(-?)\s*([\d\s]+,\d{2})(?:\s*(?!\d{2}\.\d{2}\.\d{4})([KZ\d*]+))?/g
   return [...transactionListText.matchAll(transactionRegex)].map(match => {
     return {
       date: match[1],
@@ -93,12 +94,12 @@ export function assignTransactions (accounts, transactions) {
   const accountByNumber = _.keyBy(accounts, account => account.accountNumber)
   const accountsByCurrency = _.groupBy(accounts, account => account.currency)
   const transactionsByAccountNumber = _.groupBy(transactions, transaction => {
-    // Card service fees have a masked card number but no operation currency.
+    // A card fee can lack both the operation currency and a usable card number.
     const sameCurrency = accountsByCurrency[transaction.currency]
-    const maskedCard = transaction.accountNumber?.includes('*')
+    const missingOrMasked = transaction.accountNumber == null || transaction.accountNumber.includes('*')
     const account = accountByNumber[transaction.accountNumber] ||
       (sameCurrency?.length === 1 ? sameCurrency[0] : null) ||
-      (maskedCard && accounts.length === 1 ? accounts[0] : null)
+      (missingOrMasked && accounts.length === 1 ? accounts[0] : null)
     if (!account) throw new Error('Cannot identify the Halyk statement account for a transaction')
     return account.accountNumber
   })
