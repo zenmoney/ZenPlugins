@@ -1,4 +1,4 @@
-import { AccountReferenceById, AccountType } from '../../../types/zenmoney'
+import { Account, AccountReferenceById, AccountType } from '../../../types/zenmoney'
 import { convertAccount, convertTransaction, convertDeposit } from '../converters'
 import { ParsedTransaction, ParsedHeader } from '../models'
 
@@ -38,44 +38,95 @@ describe('Fortebank Converters', () => {
   })
 
   describe('convertDeposit', () => {
-    it('should convert deposit header correctly', () => {
-      const header: ParsedHeader = {
-        accountNumber: 'KZDEPOSIT123',
-        currency: 'USD',
-        balance: 5000,
-        isDeposit: true,
-        productName: 'Saving Account',
-        percent: 5.5,
-        startDate: '2025-01-01',
-        startBalance: 1000
-      }
-
-      const account = convertDeposit(header) as any // Casting to any to access deposit specific fields or check type safely
-
-      expect(account.id).toBe('KZDEPOSIT123')
-      expect(account.type).toBe(AccountType.deposit)
-      expect(account.title).toBe('Saving Account')
-      expect(account.instrument).toBe('USD')
-      expect(account.percent).toBe(5.5)
-      expect(account.startBalance).toBe(1000)
-      expect(account.startDate.getFullYear()).toBe(2025)
-      expect(account.startDate.getMonth()).toBe(0) // Jan is 0
-      expect(account.startDate.getDate()).toBe(1)
-    })
-
-    it('should set numeric defaults for required deposit fields', () => {
-      const header: ParsedHeader = {
-        accountNumber: 'KZDEPOSITNOINT',
-        currency: 'KZT',
-        isDeposit: true
-      }
-
-      const account = convertDeposit(header) as any
-
-      expect(account.type).toBe(AccountType.deposit)
-      expect(account.percent).toBe(0)
-      expect(account.startBalance).toBe(0)
-      expect(typeof account.percent).toBe('number')
+    // Complete parsed headers from test_data/deposit_statementKZT-{RU,EN,KZ}.txt.
+    // Replace account identifiers consistently for public converter fixtures.
+    it.each<[ParsedHeader, Account]>([
+      [
+        {
+          isDeposit: true,
+          accountNumber: 'KZ0000000F0000000001',
+          currency: 'KZT',
+          startDate: '2025-12-11',
+          percent: 17,
+          productName: 'Сберегательный вклад с пополн. без пролонгации_6 мес',
+          startBalance: 0,
+          balance: 3600000
+        },
+        {
+          id: 'KZ0000000F0000000001',
+          title: 'Сберегательный вклад с пополн. без пролонгации_6 мес',
+          type: AccountType.deposit,
+          instrument: 'KZT',
+          syncIds: ['KZ0000000F0000000001'],
+          balance: 3600000,
+          startBalance: 0,
+          startDate: new Date(2025, 11, 11),
+          percent: 17,
+          capitalization: false,
+          endDateOffsetInterval: 'month',
+          endDateOffset: 6,
+          payoffInterval: 'month',
+          payoffStep: 1
+        }
+      ],
+      [
+        {
+          isDeposit: true,
+          accountNumber: 'KZ0000000F0000000002',
+          currency: 'KZT',
+          startDate: '2025-12-11',
+          percent: 17,
+          productName: 'Savings deposit with replenishment, RBSS payment 6 months',
+          startBalance: 0,
+          balance: 1500000
+        },
+        {
+          id: 'KZ0000000F0000000002',
+          title: 'Savings deposit with replenishment, RBSS payment 6 months',
+          type: AccountType.deposit,
+          instrument: 'KZT',
+          syncIds: ['KZ0000000F0000000002'],
+          balance: 1500000,
+          startBalance: 0,
+          startDate: new Date(2025, 11, 11),
+          percent: 17,
+          capitalization: false,
+          endDateOffsetInterval: 'month',
+          endDateOffset: 6,
+          payoffInterval: 'month',
+          payoffStep: 1
+        }
+      ],
+      [
+        {
+          isDeposit: true,
+          accountNumber: 'KZ0000000F0000000003',
+          currency: 'KZT',
+          startDate: '2025-12-11',
+          percent: 16.6,
+          productName: 'Толықтыру мүмкіндігі бар жинақ салымы. ҚБҚЖ арқылы төлем – 3 ай',
+          startBalance: 0,
+          balance: 1500000
+        },
+        {
+          id: 'KZ0000000F0000000003',
+          title: 'Толықтыру мүмкіндігі бар жинақ салымы. ҚБҚЖ арқылы төлем – 3 ай',
+          type: AccountType.deposit,
+          instrument: 'KZT',
+          syncIds: ['KZ0000000F0000000003'],
+          balance: 1500000,
+          startBalance: 0,
+          startDate: new Date(2025, 11, 11),
+          percent: 16.6,
+          capitalization: false,
+          endDateOffsetInterval: 'month',
+          endDateOffset: 3,
+          payoffInterval: 'month',
+          payoffStep: 1
+        }
+      ]
+    ])('uses the deposit term printed in the product name %#', (header, account) => {
+      expect(convertDeposit(header)).toEqual(account)
     })
   })
 

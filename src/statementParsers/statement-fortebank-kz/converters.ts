@@ -342,15 +342,12 @@ export function convertTransaction (transaction: ParsedTransaction, accountId: s
 }
 
 export function convertDeposit (header: ParsedHeader): Account {
-  const id = (header.accountNumber != null && header.accountNumber !== '') ? header.accountNumber : 'unknown-deposit'
-  const title = (header.productName != null && header.productName !== '') ? header.productName : 'Fortebank Deposit'
-  const instrument = (header.currency != null && header.currency !== '') ? header.currency : 'KZT'
-
-  let startDate = new Date()
-  if (header.startDate != null) {
-    const [year, month, day] = header.startDate.split('-').map(Number)
-    startDate = new Date(year, month - 1, day)
-  }
+  const { accountNumber: id, productName: title, currency: instrument, startBalance } = header
+  if (id == null || id === '') throw new Error('Missing ForteBank account number')
+  if (instrument == null || header.startDate == null || startBalance == null) throw new Error('Incomplete ForteBank deposit header')
+  const termMonths = Number(title?.match(/(\d+)\s*(?:мес|months|ай)$/i)?.[1])
+  if (title == null || !Number.isSafeInteger(termMonths) || termMonths <= 0) throw new Error('Missing ForteBank deposit term')
+  const [year, month, day] = header.startDate.split('-').map(Number)
 
   return {
     id,
@@ -358,13 +355,13 @@ export function convertDeposit (header: ParsedHeader): Account {
     type: AccountType.deposit,
     instrument,
     syncIds: [id],
-    balance: header.balance ?? 0,
-    startBalance: header.startBalance ?? 0,
-    startDate,
-    percent: header.percent ?? 0,
+    balance: header.balance ?? null,
+    startBalance,
+    startDate: new Date(year, month - 1, day),
+    percent: header.percent ?? null,
     capitalization: false,
     endDateOffsetInterval: 'month',
-    endDateOffset: 12, // Default to 1 year if unknown
+    endDateOffset: termMonths,
     payoffInterval: 'month',
     payoffStep: 1
   }

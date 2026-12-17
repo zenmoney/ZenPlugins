@@ -1,3 +1,4 @@
+import mixedRounding from './convertReceipt-08.html'
 import magnumReceipt from './convertReceipt-06.html'
 import itemDiscounts from './convertReceipt-07.html'
 import fixture1 from './convertReceipt-01.html'
@@ -441,5 +442,43 @@ test('assigns each named discount and its VAT reduction to the matching goods li
         { kind: 'discount', name: 'Жеңілдік /скидка', amount: discount }
       ]
     }))
+  })
+})
+
+// Report 270903, OFD1 build 12, complete fragment response with both CSRF values redacted.
+test('keeps negative and positive rounding separate from the two purchases of the same product', () => {
+  const items = [
+    ['Сүбе ет - Филе бедра цб охл ве - КУС-ВКУС', '0.892', 'кг', '3295', '2939.14', '405.4'],
+    ['Сүбе ет - Филе бедра цб охл ве - КУС-ВКУС', '0.836', 'кг', '3295', '2754.62', '379.95'],
+    ['Нутри нан чиабатта наны 200г крафт пакеті - Хлеб nutri nan чиаба - NUTRI NAN', '1', 'шт', '540', '540', '74.48'],
+    ['Шағын бородино наны 260 г - Хлеб мини бород 260г - SMALL', '1', 'шт', '248', '248', '34.21'],
+    ['Сыр eun 600гр соевый тофу - Сыр соев тофу 600г - EUN', '2', 'шт', '1245', '2490', '343.45'],
+    ['Cleanic soft&comfort мақта дискілері 80+33% - Ват диски 80+33% - CLEANIC', '2', 'шт', '699', '1398', '192.83'],
+    ['Danone 260гр 5% табиғи грек йогурты - Йог греч 260гр натур - DANONE', '2', 'шт', '659', '1318', '181.79'],
+    ['Пакет small food - Пакет small food - SMALL', '1', 'шт', '25', '25', '3.45']
+  ]
+  expect(convertReceipt(mixedRounding, 'https://ofd1.kz/t?i=454370699783&f=010101909264&s=11713.0&t=20261214T212008')).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'unknown',
+    issuedAt: { date: '2026-12-14', time: '21:20:08' },
+    totalAmount: '11713',
+    merchant: {
+      name: 'ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "СКИФ ТРЕЙД"',
+      identifiers: [{ countryCode: 'KZ', scheme: 'IIN/BIN', value: '020340002288' }]
+    },
+    items: items.map(([name, quantity, unit, unitPrice, totalAmount, vat]) => ({
+      name,
+      quantity,
+      unit,
+      unitPrice,
+      totalAmount,
+      adjustments: [{ kind: 'tax', name: 'ҚҚС қоса алғанда / в т.ч НДС', percent: '16', amount: vat }]
+    })),
+    adjustments: [
+      { kind: 'rounding', name: 'Коррекция округления (Жеңілдік /скидка)', amount: '-0.14' },
+      { kind: 'rounding', name: 'Коррекция округления (наценка)', amount: '0.38' }
+    ],
+    payments: [{ method: 'card', amount: '11713' }]
   })
 })

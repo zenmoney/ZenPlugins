@@ -19,6 +19,13 @@ const authorizationTypes = { MTKRO: 'AUTH_1', CERT: 'SERT', KORIMELOZ: 'KORIMELO
 const otpRejected = { ErrorCode: 'Err_96024', Message: 'Nije pronađen korisnik sa unetim podacima. (Err_96024)' }
 // Answer to a data request without a valid session.
 const sessionRejected = { Message: 'Authentication failed.', StackTrace: null, ExceptionType: 'System.InvalidOperationException' }
+// Answer to GetAllAccountBalance sent without session cookies (direct request on 2026-12-17). The body is complete;
+// the headers are reduced to Location. The ZenMoney app followed this redirect for saved cookies until its redirect limit.
+const loginRedirect = {
+  status: 302,
+  headers: { Location: '/Retail/home/login?r=%2fRetail%2fProtected%2fServices%2fDataService.svc%2fGetAllAccountBalance' },
+  body: '<html><head><title>Object moved</title></head><body>\r\n<h2>Object moved to <a href="/Retail/home/login?r=%2fRetail%2fProtected%2fServices%2fDataService.svc%2fGetAllAccountBalance">here</a>.</h2>\r\n</body></html>\r\n'
+}
 // The successful LoginOTPFont body is reduced to the login outcome fields and a few profile fields kept for the
 // sanitization case; profile values, the ticket and the cookie value are replaced with public-safe placeholders.
 const otpAccepted = {
@@ -71,8 +78,11 @@ describe('authenticateAndFetchAccounts', () => {
     expect(ui.readLine).not.toHaveBeenCalled()
   })
 
-  it('logs in with a one-time code after the bank rejects the saved session', async () => {
-    fetchMock.once(ACCOUNTS, { status: 401, body: sessionRejected }, { method: 'POST' })
+  it.each([
+    ['with HTTP 401', { status: 401, body: sessionRejected }],
+    ['with a redirect to the login page', loginRedirect]
+  ])('logs in with a one-time code after the bank rejects the saved session %s', async (_, rejection) => {
+    fetchMock.once(ACCOUNTS, rejection, { method: 'POST' })
     fetchMock.once(AUTHORIZATION_TYPES, { status: 200, body: authorizationTypes }, { method: 'POST' })
     fetchMock.once(OTP_LOGIN, otpAcceptedReply, { method: 'POST' })
     fetchMock.once(ACCOUNTS, { status: 200, body: accounts }, { method: 'POST' })
@@ -80,6 +90,8 @@ describe('authenticateAndFetchAccounts', () => {
 
     const result = await authenticateAndFetchAccounts(otpPreferences, saved, false, onAuth)
 
+    // The saved session check must not follow the login page redirect.
+    expect((fetchMock.calls() as unknown as { matched: Call[] }).matched[0][1]).toMatchObject({ redirect: 'manual' })
     const auth = { cookie: 'rzbret_HolosToken=written-holos-token' }
     expect(result).toEqual({ auth, accounts })
     expect(ui.readLine).toHaveBeenCalledWith('Enter the one-time code generated in the Moja mBanka app', { inputType: 'number' })

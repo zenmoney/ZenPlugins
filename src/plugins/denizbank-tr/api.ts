@@ -8,6 +8,7 @@ import { generateUUID } from '../../common/utils'
 import get, { getOptString, getOptNumber } from '../../types/get'
 import { BankMessageError, InvalidLoginOrPasswordError, InvalidOtpCodeError, TemporaryError, UserInteractionError } from '../../errors'
 import { solveCaptcha } from './captcha'
+import versionScript from './version.webview.ts?format=iife&globalName=DenizVersion&bundle'
 
 const PUSH_CHECK_INTERVAL_MS = 5000
 const PUSH_ALERT = 'Tamam düğmesine dokunduktan sonra MobilDeniz uygulamasına bir giriş bildirimi gönderilecek. Girişi tamamlamak için bildirimi onaylayın.'
@@ -17,11 +18,6 @@ const SMS_FORMAT_PROMPT = 'Doğrulama kodu 6 haneli olmalıdır. Cep telefonunuz
 const PUSH_PENDING = 'MOBILE_NOTIFICATION_ERROR'
 const PUSH_REJECTED = new Set(['MOBILE_NOTIFICATION_CANCEL', 'MOBILE_SIGNATURE_CANCEL'])
 const PUSH_REJECTED_MESSAGE = 'MobilDeniz uygulamasında giriş bildirimi reddedildi veya iptal edildi. Senkronizasyonu yeniden başlatın ve gelen bildirimi onaylayın.'
-
-// Runs in the bank page, which receives only the source of the function. The production obfuscator may move string
-// literals of ordinary code into a helper that the page does not have, so the source is compiled from a string.
-// eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
-const readVersionInfo = new Function("return typeof globalThis.versionInfo === 'string' ? globalThis.versionInfo : ''") as () => string
 
 type SecondFactor = 'mobileNotification' | 'sms'
 
@@ -295,7 +291,7 @@ export class DenizBankApi {
         sanitizeRequestLog: { url: true, headers: { authorization: true, cookie: true, 'set-cookie': true, 'x-token': true, referer: true } }
       })
       await view.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-      const version = await view.evaluate(readVersionInfo)
+      const version = await view.evaluate<string>(`${versionScript}\nDenizVersion.version`)
       console.assert(/^\d{8}\.\d+$/.test(version), 'Could not determine Janus application version')
       return `JanusIB-${version}-`
     } finally {

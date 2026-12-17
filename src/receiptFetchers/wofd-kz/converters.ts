@@ -4,6 +4,14 @@ import { add, decimal, divideExact, subtract } from '../../common/decimal'
 import { assertReceipt, optional } from '../../common/receiptFetcher/receipt'
 
 const number = (value: string): string => decimal(value.replace(/[\s₸]/g, '').replace(',', '.'))
+const vatLine = /^ҚҚС\/НДС\s+([\d\s,]+)₸$/
+
+function itemName (lines: string[]): string {
+  // Numbered barcode labels wrap at 46 characters, including in the middle of a word.
+  const prefix = /^\d+\. \d{13}: /
+  if (prefix.test(lines[0])) return lines.join('').replace(prefix, '')
+  return lines.join(' ').replace(/\s*\(КОД:\d+\)$/, '').trim()
+}
 
 export function convertReceipt (source: unknown): Receipt {
   assert(get(source, 'found') === 1, 'Missing WOFD receipt')
@@ -16,17 +24,19 @@ export function convertReceipt (source: unknown): Receipt {
   const date = lines.join('\n').match(/УАҚЫТЫ\/ВРЕМЯ: (\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2}:\d{2})/)
   const total = lines.slice(end + 1).join('\n').match(/^БАРЛЫҒЫ\/ИТОГО:[ \t]*\n?([^\n]+₸)$/m)
   assert(start > 0 && end > start && tinIndex > 0 && date !== null && total !== null, 'Incomplete WOFD receipt')
-  // Only the trailing pairs describe basket effects. Item rounding has its own label and tax.
+  // A trailing basket adjustment may print its included VAT. Consume it only with
+  // the matching pair, leaving the last product's VAT and rounding in the item block.
   const adjustments: ReceiptAdjustment[] = []
   let itemsEnd = end
   while (itemsEnd > start + 2) {
-    const row = lines[itemsEnd - 1].match(/^(Наценка|Скидка)\s+([\d\s,]+)₸$/)
+    const amountIndex = itemsEnd - (vatLine.test(lines[itemsEnd - 1]) ? 2 : 1)
+    const row = lines[amountIndex].match(/^(Наценка|Скидка)\s+([\d\s,]+)₸$/)
     if (row === null) break
     const discount = row[1] === 'Скидка'
-    assert(lines[itemsEnd - 2] === (discount ? 'ЖЕҢІЛДІК/СКИДКА' : 'ҮСТЕМЕ БАҒА/НАЦЕНКА'), 'Unexpected WOFD basket adjustment')
+    assert(lines[amountIndex - 1] === (discount ? 'ЖЕҢІЛДІК/СКИДКА' : 'ҮСТЕМЕ БАҒА/НАЦЕНКА'), 'Unexpected WOFD basket adjustment')
     const amount = number(row[2])
     adjustments.unshift({ kind: discount ? 'discount' : 'surcharge', name: row[1], amount: discount ? subtract('0', amount) : amount })
-    itemsEnd -= 2
+    itemsEnd = amountIndex - 1
   }
   const items: ReceiptItem[] = []
   let names: string[] = []
@@ -42,7 +52,7 @@ export function convertReceipt (source: unknown): Receipt {
     const quote = line.match(/^([\d,]+) \((.+?)\) x ([\d\s,]+)₸\s*= ([\d\s,]+)₸$/)
     if (quote !== null) {
       assert(names.length > 0 && roundingSign === undefined && taxSign === undefined, 'Missing WOFD item name')
-      item = { name: names.join(' ').replace(/\s*\(КОД:\d+\)$/, '').trim(), quantity: number(quote[1]), unit: quote[2], unitPrice: number(quote[3]), totalAmount: number(quote[4]), adjustments: [] }
+      item = { name: itemName(names), quantity: number(quote[1]), unit: quote[2], unitPrice: number(quote[3]), totalAmount: number(quote[4]), adjustments: [] }
       items.push(item); names = []; taxSign = undefined
       continue
     }
@@ -64,7 +74,7 @@ export function convertReceipt (source: unknown): Receipt {
       taxSign = roundingSign; roundingSign = undefined
       continue
     }
-    const tax = line.match(/^ҚҚС\/НДС\s+([\d\s,]+)₸$/)
+    const tax = line.match(vatLine)
     if (tax !== null) {
       assert(item !== undefined && names.length === 0, 'Unexpected WOFD tax')
       const adjustment = item.adjustments?.find(value => value.kind === 'tax')

@@ -1,6 +1,6 @@
-import { runInNewContext } from 'vm'
 import crypto from 'crypto-js'
 import fetchMock from 'fetch-mock'
+import { runInNewContext } from 'node:vm'
 import type { Session } from '../../api'
 
 // The esbuild transform does not hoist jest.mock, and a module registry reset gives new instances of ui and the
@@ -15,7 +15,7 @@ interface Loaded { api: ApiModule['DenizBankApi'], ui: UiModule['ui'], errors: E
 // bank edge filter for that document, so the production path must not fetch it.
 class VersionView {
   static failure: Error | undefined
-  static version = '20261117.1'
+  static version: string | undefined = '20261117.1'
   private policy: ((navigation: { url: string }) => unknown) | null = null
   get navigationPolicy (): ((navigation: { url: string }) => unknown) | null { return this.policy }
   set navigationPolicy (value: ((navigation: { url: string }) => unknown) | null) { this.policy = value }
@@ -23,10 +23,11 @@ class VersionView {
     if (VersionView.failure != null) throw VersionView.failure
   }
 
-  static pageFunction: (() => string) | undefined
-  async evaluate (pageFunction: () => string): Promise<string> {
-    VersionView.pageFunction = pageFunction
-    return VersionView.version
+  async evaluate (source: string): Promise<unknown> {
+    // Build 74, reports 273234 and 276335. A serialized callback can reference the plugin's
+    // obfuscation helpers. Only standalone page source can read the version in this realm.
+    expect(typeof source).toBe('string')
+    return runInNewContext(source, { versionInfo: VersionView.version })
   }
 
   async close (): Promise<void> {}
@@ -65,18 +66,6 @@ describe('authentication [model]', () => {
     await expect(api.login({ login: 'login', password: 'password' }, true)).rejects.toBeInstanceOf(UserInteractionError)
     expect(network).not.toHaveBeenCalled()
     expect(alert).not.toHaveBeenCalled()
-  })
-
-  it('reads the version with a page function that does not depend on the obfuscated plugin bundle', async () => {
-    // Observed 2026-12-17: the published build failed with "K3 is not defined", a string helper of the obfuscator.
-    // The obfuscator rewrites ordinary functions; a function compiled from a string keeps its source.
-    global.ZenMoney = { WebView: VersionView } as unknown as typeof ZenMoney
-    const version = await (api as unknown as { getApplicationVersion: () => Promise<string> }).getApplicationVersion()
-    expect(version).toBe('JanusIB-20261117.1-')
-    const source = String(VersionView.pageFunction)
-    expect(source).toMatch(/^function anonymous\(/)
-    expect(runInNewContext(`(${source})()`, { versionInfo: '20261117.1' })).toBe('20261117.1')
-    expect(runInNewContext(`(${source})()`, {})).toBe('')
   })
 
   it('preserves a transport failure without starting cold authentication', async () => {
@@ -701,6 +690,16 @@ describe('second-factor selection in login [model]', () => {
     fetchMock.restore()
     jest.restoreAllMocks()
     jest.dontMock('../../captcha')
+  })
+
+  it('stops before requesting a token when the page has no application version', async () => {
+    // A missing version in the isolated page must fail login before any credentials are sent.
+    VersionView.version = undefined
+    const failure = await login().then(() => undefined, (reason: unknown) => reason)
+    expect(failure).toBeInstanceOf(Error)
+    expect(failure).not.toBeInstanceOf(ZPAPIError)
+    expect(failure).toHaveProperty('message', 'Could not determine Janus application version')
+    expect(fetchMock.calls('https://example.com/auth/token')).toHaveLength(0)
   })
 
   it('logs the decrypted strategy and completes the push flow for mobileNotification', async () => {

@@ -1,3 +1,4 @@
+import taxedDiscounts from './convertReceipt-08.json'
 import { convertReceipt } from '../converters'
 import source1 from './convertReceipt-01.json'
 import source2 from './convertReceipt-02.json'
@@ -533,5 +534,43 @@ test('reads the total on the following print row and the repeated district addre
       name, quantity, unit: 'Дана/Штука', unitPrice, totalAmount, adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: tax }]
     })),
     payments: [{ method: 'card', amount: '17326' }]
+  })
+})
+
+// Report 273950, WOFD build 9, complete public /api/tickets response 0.
+// The seven unnamed discounts include VAT and have no explicit product references.
+test('keeps VAT-inclusive basket discounts separate from the numbered goods and their VAT', () => {
+  const items = [
+    ['Пакет Солнечный Маленький', '1', '15', '15', '2.07'],
+    ['Филе ЦБ Курочка Ряба на подложке з/м кг', '0.796', '2540', '2021.84', '278.87'],
+    ['Попкорн Mr.Corn Карамель 100г', '1', '395', '395', '54.48'],
+    ['Творог Садчиковское 5% 0,5кг', '3', '1064', '3192', '440.28'],
+    ['Яблоки Айдаред кг', '0.851', '630', '536.13', '73.95'],
+    ['Мыло Жировой Комбинат Детское Ромашка 150г', '1', '340', '340', '46.9'],
+    ['Бананы Эквадор кг', '0.478', '955', '456.49', '62.96']
+  ]
+  expect(convertReceipt(taxedDiscounts)).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: { date: '2026-12-15', time: '20:26:51' },
+    totalAmount: '6917',
+    merchant: {
+      name: 'ТОО "Супермаркет "Солнечный"',
+      identifiers: [{ value: '120440002897', countryCode: 'KZ', scheme: 'BIN' }],
+      address: 'г.Костанай, Костанайская область, Костанай Г.А., ул. Курганская, д. 2А, н.п. 3'
+    },
+    items: items.map(([name, quantity, unitPrice, totalAmount, vat]) => ({
+      name,
+      quantity,
+      unit: 'Дана/Штука',
+      unitPrice,
+      totalAmount,
+      adjustments: [{ kind: 'tax', name: 'ҚҚС/НДС', amount: vat }]
+    })),
+    adjustments: ['-0.08', '-11.79', '-2.21', '-17.9', '-3.01', '-1.91', '-2.56'].map(amount => ({
+      kind: 'discount', name: 'Скидка', amount
+    })),
+    payments: [{ method: 'card', amount: '6917' }]
   })
 })

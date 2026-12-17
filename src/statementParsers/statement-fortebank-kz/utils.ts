@@ -1,5 +1,13 @@
 import { Locale } from './models'
 
+export function readHeaderAccountNumber (header: string): string | undefined {
+  // PDF extraction can separate glyphs with spaces or line breaks. Only join
+  // them inside the account field, never in the counterparty details.
+  const compact = header.replace(/\s/g, '')
+  const field = /(?:Номерсчета:|Accountnumber:|Шотнөмірі:|No|№)(KZ\d{2}[A-Z0-9]{16})/i.exec(compact)
+  return field?.[1].toUpperCase() ?? header.match(/KZ\d{2}[0-9A-Z]{16}/)?.[0]
+}
+
 export function normalizeText (text: string): string {
   return text
     .replace(/["']/g, '')

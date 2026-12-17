@@ -1,7 +1,7 @@
 import KSUID from 'ksuid'
 import { stringify } from 'querystring'
 import { fetchJson, ParseError } from '../../common/network'
-import { generateRandomString } from '../../common/utils'
+import { delay, generateRandomString } from '../../common/utils'
 import { InvalidOtpCodeError, TemporaryUnavailableError } from '../../errors'
 import config from './config.json'
 
@@ -226,7 +226,7 @@ export async function fetchTransactions ({ accessToken }, { id }, fromDate, toDa
       dateFrom: formatDate(fromDate),
       objectId: id
     }
-    response = await fetchJson(`https://developerhub.alfabank.by:8273/individual/1.0.0/accounts/statement?${stringify(query)}`, {
+    const requestPage = () => fetchJson(`https://developerhub.alfabank.by:8273/individual/1.0.0/accounts/statement?${stringify(query)}`, {
       method: 'GET',
       headers: {
         Host: 'developerhub.alfabank.by:8273',
@@ -234,7 +234,16 @@ export async function fetchTransactions ({ accessToken }, { id }, fromDate, toDa
       },
       sanitizeRequestLog: { headers: { Authorization: true } }
     })
-    console.assert(Array.isArray(response.body.items), 'unexpected transactions response', response)
+    response = await requestPage()
+    if (response.status === 500 && response.body?.category === 'API_ERROR' && response.body.code === 0) {
+      await delay(500)
+      response = await requestPage()
+    }
+    console.assert(response.status === 200 && Array.isArray(response.body?.items), 'Unexpected Alfa-Bank statement response', {
+      status: response.status,
+      page: i,
+      code: response.body?.code
+    })
     transactions.push(...response.body.items)
   } while (response.body.items.length >= limit)
   return transactions

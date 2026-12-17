@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen>
+    <EditTextPreference
+        key="login"
+        obligatory="true"
+        title="Логин"
+        dialogTitle="Логин интернет-банка Нео Банк Азия"
+        positiveButtonText="ОК"
+        negativeButtonText="Отмена"
+        summary="|login|{@s}"
+    />
+    <EditTextPreference
+        key="password"
+        obligatory="true"
+        inputType="textPassword"
+        title="Пароль"
+        dialogTitle="Пароль интернет-банка Нео Банк Азия"
+        positiveButtonText="ОК"
+        negativeButtonText="Отмена"
+        summary="||***********"
+    />
+    <EditTextPreference
+        key="startDate"
+        obligatory="true"
+        inputType="date"
+        title="Загружать операции с даты"
+        defaultValue="2026-01-01T00:00:00.000Z"
+        dialogTitle="Загружать операции с даты"
+        positiveButtonText="ОК"
+        negativeButtonText="Отмена"
+        summary="|startDate|{@s}"
+    />
+</PreferenceScreen>

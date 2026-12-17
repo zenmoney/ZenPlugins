@@ -17,6 +17,24 @@ export class SessionExpiredError extends Error {}
 // (observed on DataService.svc/GetAllAccountBalance on 2026-12-13).
 const SESSION_REJECTED_MESSAGE = 'Authentication failed.'
 
+// A data request that reaches the bank without session cookies is redirected to the login page instead:
+// HTTP 302 "Object moved", Location: /Retail/home/login?r=%2fRetail%2fProtected%2fServices%2fDataService.svc%2fGetAllAccountBalance
+// (observed on GetAllAccountBalance on 2026-12-17). The ZenMoney app got this redirect for saved cookies
+// and, following it, failed with "Reached maximum redirect of 20 for URL: https://rol.raiffeisenbank.rs/Retail/home/login".
+const LOGIN_PAGE_LOCATION = /^(?:https:\/\/rol\.raiffeisenbank\.rs)?\/Retail\/home\/login(?:[?#]|$)/i
+
+function isRedirect (status: number): boolean {
+  return status >= 300 && status < 400
+}
+
+function isSessionRejected (response: FetchResponse): boolean {
+  if (response.status === 401) {
+    return get(response.body, 'Message') === SESSION_REJECTED_MESSAGE
+  }
+  const location = get(response.headers, 'location')
+  return isRedirect(response.status) && typeof location === 'string' && LOGIN_PAGE_LOCATION.test(location)
+}
+
 // Login responses carry the customer profile (names, address, phone numbers, birth date, e-mail, ticket);
 // only the login outcome and error fields stay readable in logs.
 const LOGIN_OUTCOME_FIELDS = ['LoginError', 'PinMustBeChanged', 'ForceSecondLogin', 'FailedAttempts', 'TempBlockPeriodInMinutes', 'ValidationErrors', 'ErrorCode', 'Message']
@@ -165,6 +183,12 @@ export async function fetchOtpLogin (login: string, otp: string, appType: string
 export async function fetchAllAccounts (auth: Auth): Promise<AccountBalanceResponse[]> {
   const response = await fetchApi('DataService.svc/GetAllAccountBalance', {
     method: 'POST',
+    // Stop at the login page redirect of a rejected session instead of following it.
+    redirect: 'manual',
+    // A redirect carries the HTML "Object moved" page, not JSON.
+    parse (this: FetchResponse, body: string) {
+      return isRedirect(this.status) ? body : JSON.parse(body.trim())
+    },
     headers: {
       Cookie: auth.cookie
     },
@@ -184,7 +208,7 @@ export async function fetchAllAccounts (auth: Auth): Promise<AccountBalanceRespo
     }
   }) as FetchResponse & { body: AccountBalanceResponse[] }
 
-  if (response.status === 401 && get(response.body, 'Message') === SESSION_REJECTED_MESSAGE) {
+  if (isSessionRejected(response)) {
     throw new SessionExpiredError('Raiffeisen rejected the session cookies')
   }
   assert(isArray(response.body), 'cant get accounts array', listResponseContext(response))

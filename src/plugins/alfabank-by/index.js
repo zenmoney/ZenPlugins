@@ -15,12 +15,13 @@ export async function scrape ({ preferences, fromDate, toDate }) {
 
   const accounts = []
   const transactions = []
-  await Promise.all(convertAccounts(await fetchAccounts(auth)).map(async ({ mainProduct, products, account }) => {
+  // Concurrent statements can return the filterAccount of another request in this session.
+  for (const { mainProduct, products, account } of convertAccounts(await fetchAccounts(auth))) {
     accounts.push(account)
     if (ZenMoney.isAccountSkipped(account.id)) {
-      return
+      continue
     }
-    await Promise.all((mainProduct ? [mainProduct].concat(products) : products).map(async product => {
+    for (const product of mainProduct ? [mainProduct].concat(products) : products) {
       const apiTransactions = await fetchTransactions(auth, product, fromDate, toDate)
       for (const apiTransaction of apiTransactions) {
         const transaction = convertTransaction(apiTransaction, account)
@@ -28,8 +29,8 @@ export async function scrape ({ preferences, fromDate, toDate }) {
           transactions.push(transaction)
         }
       }
-    }))
-  }))
+    }
+  }
 
   return {
     accounts,
