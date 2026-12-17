@@ -44,10 +44,10 @@ export function convertReceipt (receiptHtml: unknown, code: string): Receipt {
   _.times(itemsHtml.length, (i) => {
     const details = $(itemsHtml[i]).children('div')
     const label = details.contents().first().text().trim()
-    const rounding = label.match(/^(Коррекция округления \(наценка\)|ROUND \(Жеңілдік \/скидка\))\s+([\d\s.]+)$/)
+    const rounding = label.match(/^(Коррекция округления \(наценка\)|(?:ROUND|Коррекция округления) \(Жеңілдік \/скидка\))\s+([\d\s.]+)$/)
     if (rounding !== null) {
       const amount = parseReceiptFloat(rounding[2])
-      adjustments.push({ kind: 'rounding', name: rounding[1], amount: rounding[1].startsWith('ROUND') ? subtract('0', amount) : amount })
+      adjustments.push({ kind: 'rounding', name: rounding[1], amount: rounding[1].endsWith('(наценка)') ? amount : subtract('0', amount) })
       return
     }
     const taxMatch = details.children('div').text().trim().match(/^(ҚҚС қоса алғанда \/ в т\.ч НДС)\(([\d.]+)%\):\s*([\d\s.]+)$/)

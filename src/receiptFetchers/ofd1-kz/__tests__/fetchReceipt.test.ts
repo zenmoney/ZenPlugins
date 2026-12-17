@@ -1,3 +1,4 @@
+import { fetchReceiptFragment } from '../fetchApi'
 import fetchMock from 'fetch-mock'
 import { fetchReceipt } from '../index'
 import gate from './fetchReceipt-01.html'
@@ -101,4 +102,15 @@ test('[model] replaces fragment flags without carrying over a URL fragment', asy
 test.each(['https://other.example/?url=ofd1.kz', code.replace('ofd1.kz', 'ofd1.kz.other.example')])('[model] rejects unrelated targets: %s', async value => {
   await expect(fetchReceipt(args(value))).resolves.toEqual({ status: 'notApplicable' })
   expect(fetchMock.called()).toBe(false)
+})
+
+// Report 270903, build 12. Reduced fragment response with replacement cookie and form token.
+test('redacts the session cookie and CSRF input while keeping receipt data in response logs', async () => {
+  const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+  const receiptCode = 'https://ofd1.kz/t?i=454370699783&f=010101909264&s=11713.0&t=20261214T212008'
+  const body = 'Карта: 11 713.00<input name="_csrf_token" type="hidden" value="form-secret">'
+  fetchMock.getOnce(receiptCode + '&fragment=1&captcha_skip=1', { body, headers: { 'Set-Cookie': '_pulsar_key=session-secret' } })
+  await expect(fetchReceiptFragment(receiptCode)).resolves.toBe(body)
+  expect(debug).toHaveBeenCalledWith('response', expect.objectContaining({ body: expect.stringContaining('Карта: 11 713.00') }))
+  expect(JSON.stringify(debug.mock.calls)).not.toMatch(/session-secret|form-secret/)
 })
