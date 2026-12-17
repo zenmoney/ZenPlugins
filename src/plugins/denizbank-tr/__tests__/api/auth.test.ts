@@ -15,7 +15,7 @@ interface Loaded { api: ApiModule['DenizBankApi'], ui: UiModule['ui'], errors: E
 // bank edge filter for that document, so the production path must not fetch it.
 class VersionView {
   static failure: Error | undefined
-  static version = '20261117.1'
+  static version: string | undefined = '20261117.1'
   private policy: ((navigation: { url: string }) => unknown) | null = null
   get navigationPolicy (): ((navigation: { url: string }) => unknown) | null { return this.policy }
   set navigationPolicy (value: ((navigation: { url: string }) => unknown) | null) { this.policy = value }
@@ -690,6 +690,16 @@ describe('second-factor selection in login [model]', () => {
     fetchMock.restore()
     jest.restoreAllMocks()
     jest.dontMock('../../captcha')
+  })
+
+  it('stops before requesting a token when the page has no application version', async () => {
+    // A missing version in the isolated page must fail login before any credentials are sent.
+    VersionView.version = undefined
+    const failure = await login().then(() => undefined, (reason: unknown) => reason)
+    expect(failure).toBeInstanceOf(Error)
+    expect(failure).not.toBeInstanceOf(ZPAPIError)
+    expect(failure).toHaveProperty('message', 'Could not determine Janus application version')
+    expect(fetchMock.calls('https://example.com/auth/token')).toHaveLength(0)
   })
 
   it('logs the decrypted strategy and completes the push flow for mobileNotification', async () => {

@@ -39,12 +39,13 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   const accounts: Account[] = convertAccounts(await denizBankApi.fetchAccounts(session), cards)
   const transactions: ExtendedTransaction[] = []
 
-  await Promise.all(accounts.map(async (account) => {
+  // One request at a time: a connection was dropped when the activities of all accounts were requested at once.
+  for (const account of accounts) {
     if (ZenMoney.isAccountSkipped(account.id)) {
-      return
+      continue
     }
 
-    const apiTransactions = await denizBankApi.fetchTransactions(session as Session, account.id, fromDate, toDate)
+    const apiTransactions = await denizBankApi.fetchTransactions(session, account.id, fromDate, toDate)
     transactions.push(...convertTransactions(apiTransactions, account, apiTransaction => {
       // The records of the card that the description names: the one matched by date supplies the merchant name and
       // the invoice, and the names of all of them are read for an activity without a matched record.
@@ -59,7 +60,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
         names: cardRecords.map(t => t.description)
       }
     }))
-  }))
+  }
 
   return {
     accounts,

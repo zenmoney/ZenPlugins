@@ -117,3 +117,29 @@ it('reads the merchant of an activity without a matched record from the records 
     }
   ])
 })
+
+it('requests the activities of one account at a time [model]', async () => {
+  // Model invariant: the next activities request starts only after the previous one has finished.
+  const session: Session = { clientId: 'client', token: 'token', encryptionKey: 'key', createdDate: new Date('2026-11-01T00:00:00Z'), timeoutSeconds: 570 }
+  const zenMoney: Partial<typeof ZenMoney> = { getData: jest.fn(() => null), setData: jest.fn(), saveData: jest.fn(), isAccountSkipped: jest.fn(() => false) }
+  global.ZenMoney = zenMoney as typeof ZenMoney
+  let active = 0
+  let maxActive = 0
+  const fetchTransactions = jest.fn(async () => {
+    maxActive = Math.max(maxActive, ++active)
+    await Promise.resolve()
+    active--
+    return []
+  })
+  jest.mocked(mockedApi.createDenizBankApi).mockReturnValue({
+    login: async () => session,
+    fetchCards: async () => [],
+    fetchAccounts: async () => ['1', '2', '3'].map(id => ({ id, iban: `TR00000000000000000000000${id}`, number: id, name: 'Account', currency: 'TRY', balance: 0, available: 0 })),
+    fetchTransactions
+  } as unknown as ReturnType<typeof mockedApi.createDenizBankApi>)
+
+  await scrape({ preferences: { login: 'user', password: 'password' }, fromDate: new Date('2026-11-01T00:00:00Z'), isInBackground: false, isFirstRun: false })
+
+  expect(fetchTransactions).toHaveBeenCalledTimes(3)
+  expect(maxActive).toBe(1)
+})
