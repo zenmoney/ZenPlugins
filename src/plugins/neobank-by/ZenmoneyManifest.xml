@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <provider>
     <id>neobank-by</id>
-    <company>0</company>
+    <company>15433</company>
     <codeRequired>false</codeRequired>
     <description>
         Синхронизация карточных и текущих счетов Нео Банк Азия (бывший БТА Банк).
