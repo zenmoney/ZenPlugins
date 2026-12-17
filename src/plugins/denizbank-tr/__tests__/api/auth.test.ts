@@ -1,3 +1,4 @@
+import { runInNewContext } from 'vm'
 import crypto from 'crypto-js'
 import fetchMock from 'fetch-mock'
 import type { Session } from '../../api'
@@ -22,7 +23,12 @@ class VersionView {
     if (VersionView.failure != null) throw VersionView.failure
   }
 
-  async evaluate (): Promise<string> { return VersionView.version }
+  static pageFunction: (() => string) | undefined
+  async evaluate (pageFunction: () => string): Promise<string> {
+    VersionView.pageFunction = pageFunction
+    return VersionView.version
+  }
+
   async close (): Promise<void> {}
 }
 
@@ -59,6 +65,18 @@ describe('authentication [model]', () => {
     await expect(api.login({ login: 'login', password: 'password' }, true)).rejects.toBeInstanceOf(UserInteractionError)
     expect(network).not.toHaveBeenCalled()
     expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('reads the version with a page function that does not depend on the obfuscated plugin bundle', async () => {
+    // Observed 2026-12-17: the published build failed with "K3 is not defined", a string helper of the obfuscator.
+    // The obfuscator rewrites ordinary functions; a function compiled from a string keeps its source.
+    global.ZenMoney = { WebView: VersionView } as unknown as typeof ZenMoney
+    const version = await (api as unknown as { getApplicationVersion: () => Promise<string> }).getApplicationVersion()
+    expect(version).toBe('JanusIB-20261117.1-')
+    const source = String(VersionView.pageFunction)
+    expect(source).toMatch(/^function anonymous\(/)
+    expect(runInNewContext(`(${source})()`, { versionInfo: '20261117.1' })).toBe('20261117.1')
+    expect(runInNewContext(`(${source})()`, {})).toBe('')
   })
 
   it('preserves a transport failure without starting cold authentication', async () => {

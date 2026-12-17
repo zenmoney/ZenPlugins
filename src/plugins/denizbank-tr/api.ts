@@ -18,6 +18,11 @@ const PUSH_PENDING = 'MOBILE_NOTIFICATION_ERROR'
 const PUSH_REJECTED = new Set(['MOBILE_NOTIFICATION_CANCEL', 'MOBILE_SIGNATURE_CANCEL'])
 const PUSH_REJECTED_MESSAGE = 'MobilDeniz uygulamasında giriş bildirimi reddedildi veya iptal edildi. Senkronizasyonu yeniden başlatın ve gelen bildirimi onaylayın.'
 
+// Runs in the bank page, which receives only the source of the function. The production obfuscator may move string
+// literals of ordinary code into a helper that the page does not have, so the source is compiled from a string.
+// eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
+const readVersionInfo = new Function("return typeof globalThis.versionInfo === 'string' ? globalThis.versionInfo : ''") as () => string
+
 type SecondFactor = 'mobileNotification' | 'sms'
 
 function parseSecondFactor (value: string): SecondFactor | undefined {
@@ -290,10 +295,7 @@ export class DenizBankApi {
         sanitizeRequestLog: { url: true, headers: { authorization: true, cookie: true, 'set-cookie': true, 'x-token': true, referer: true } }
       })
       await view.goto(`${origin}/`, { waitUntil: 'domcontentloaded' })
-      const version = await view.evaluate(() => {
-        const value = (globalThis as { versionInfo?: unknown }).versionInfo
-        return typeof value === 'string' ? value : ''
-      })
+      const version = await view.evaluate(readVersionInfo)
       console.assert(/^\d{8}\.\d+$/.test(version), 'Could not determine Janus application version')
       return `JanusIB-${version}-`
     } finally {
