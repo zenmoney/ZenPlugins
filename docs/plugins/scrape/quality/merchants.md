@@ -8,6 +8,8 @@ The converter MUST produce `Merchant` when source fields or the observed bank fo
 
 Apply the [observed-format generalization rule](../testing.md#bank-parsing-and-interpretation): observed name-only text uses `title` within the same source field, format, and operation class, including when extracted from a transaction description. Use `NonParsedMerchant.fullTitle` only when name/place boundaries remain ambiguous after inspecting relevant fields and applying supported parsing. Missing place data, an unimplemented parser, or hypothetical counterexamples do not justify `fullTitle`; record actual unresolved boundaries.
 
+When returning `fullTitle`, apply [MERCHANT-004](#merchant-004-describe-known-fulltitle-layouts) to any known layouts.
+
 Parsing MUST preserve reliable structure supplied by the bank or an earlier parser: do not merge known fields back into `fullTitle`, erase a known name/place, or discard enrichment because another field is ambiguous. Use a known name to help parse other descriptions; the converter MUST add city, country, or other enrichment when the evidence supports it. Correcting a field whose meaning was previously misidentified requires source evidence and a regression test.
 
 Inspect all available relevant source fields together: separate counterparty fields, structured and unstructured remittance, every remittance-array item, additional information, and merchant enrichment. Assemble the most complete and structured result supported by that evidence. Selecting one preferred field MUST NOT discard complementary information from another; separate merchant identity/place from useful purpose under the [comment rules](comments.md). Completeness does not mean copying technical text, duplicating information, or guessing missing structure.
@@ -60,3 +62,53 @@ Within a non-null merchant, preserve MCC, bank category where applicable, countr
 For an outgoing external transfer, including external P2P, use the known recipient; for incoming money, the known sender. Check account membership before treating P2P as external. Internal transfers normally have no external merchant. A payment purpose belongs in `comment`, not in a fabricated merchant title. Preserve useful user text under the [comment rules](comments.md).
 
 Verification: full transactions cover the table cases, enrichment, P2P direction, and successive parsers retaining known structure and useful comments where supported. Check cleanup in each affected text field, including blank/emptied names with otherwise known enrichment. Missing bank samples remain gaps under the evidence rule.
+
+## MERCHANT-004 Describe known fullTitle layouts
+
+The order of the merchant name and city can be clear even when the exact boundary is ambiguous. The plugin MUST declare each such layout in [`merchantFormats.ts`](../manifest.md#merchant-formats) when the bank's data establishes the field order and separators. The server uses these formats to parse the cleaned `merchant.fullTitle` emitted by the converter. Keep parsing reliable boundaries in the converter under [MERCHANT-001](#merchant-001-preserve-known-field-boundaries).
+
+### Format syntax
+
+Export a non-empty array of distinct strings named `merchantFormats` in the order the server should try them. Omit the file if no formats apply.
+
+```ts
+export const merchantFormats = ['m c CC', 'm c']
+```
+
+Each string describes the fields in `fullTitle` from left to right. For example, `m c CC` describes `COFFEE HOUSE NEW YORK US`.
+
+| Token | Meaning | Example text in `fullTitle` |
+| --- | --- | --- |
+| `m` | Merchant name, which can span several words | `COFFEE HOUSE` |
+| `c` | City of unknown length, which can span several words | `NEW YORK` |
+| `c{min,max}` | City fragment containing between `min` and `max` characters, inclusive | `NEW YORK` fits `c{3,13}` |
+| `CC` | Two-letter country code (alpha-2) | `US` |
+| `CCC` | Three-letter country code (alpha-3) | `USA` |
+
+Tokens are case-sensitive. Each uppercase `C` represents one letter of a country code. A single `C` is invalid. Each format must contain exactly one name and one city, with at most one country code.
+
+Join adjacent fields directly or separate them with one ASCII space. To specify a city width, use `c{min,max}`, as in `CCm c{3,13}`. Both bounds must use ASCII digits and satisfy `3 <= min <= max <= 30`.
+
+### Choosing formats and their order
+
+Choose formats that separate the complete merchant name from the city and optional country code. Identify the field order and separators in the bank's `fullTitle` values. Check that the split preserves all words in the name, including any that look like a city or country code.
+
+Check overlapping formats against the bank's other `fullTitle` values. Prefer more specific formats first because the dictionary stops at the first successful format for each string. Do not add speculative alternatives.
+
+Use `c` by default. Before declaring `c{min,max}`, you MUST first confirm that the bank truncates city names in this layout. For example, compare the city fragment with the full city name supplied in another field of the same transaction.
+
+Once truncation is confirmed, you MUST derive both bounds by comparing several transactions from that bank with the same layout. Different city names cut off at the same length can establish `max`. At exactly `max` characters the parser may treat the city as truncated and match a prefix.
+
+The shortest and longest names in a sample alone cannot establish the range. Keep `c` if truncation or either bound remains unconfirmed.
+
+| Evidence for the final `fullTitle` | Expected decision |
+| --- | --- |
+| Name, city and two-letter country code separated by spaces | Declare `m c CC` |
+| The bank also emits the same layout without a country code | Declare `m c CC` before `m c` so the country code can be recognized first |
+| City, name and two-letter country code joined without spaces. Observed cities range from 3 to 13 characters and all are complete | Declare `cmCC` |
+| The same layout with one confirmed case of truncation at 13 characters | Keep `cmCC`. One example cannot establish the range |
+| The same layout with different cities consistently cut off at 13 characters and a confirmed minimum of 3 | Declare `c{3,13}mCC` |
+| Name, city and three-letter country code separated by spaces, with truncation and both bounds confirmed for this layout | For bounds of 3 and 13, declare `m c{3,13} CCC` |
+| The field order or separators are uncertain | Keep `fullTitle`, record the missing evidence and omit this variant |
+
+When changing a profile or the strings it describes, verify each affected layout against [observed transactions](../testing.md#complete-input-and-output-in-each-case). Check the exact `fullTitle` emitted by the plugin, including significant spaces.
