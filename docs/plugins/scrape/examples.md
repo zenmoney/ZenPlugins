@@ -15,7 +15,7 @@ const accounts: Account[] = [
 
 ## Foreign currency purchase with ambiguous merchant
 
-The confirmed charge is 400 RUB for a 5 USD purchase. The example assumes no reliable grammar for the combined merchant string; preserve it unparsed. A known grammar would require a structured merchant instead.
+The confirmed charge is 400 RUB for a 5 USD purchase. The bank lists the country code, city and merchant name in that order. Spaces separate the fields, but the converter cannot tell where the city ends and the name begins. It keeps the text in `fullTitle` and the plugin declares `CC c m` under [MERCHANT-004](quality/merchants.md#merchant-004-describe-known-fulltitle-layouts).
 
 ```ts
 const foreignPurchase: Transaction = {

@@ -32,9 +32,11 @@ Incoming funds are positive, outgoing funds negative. A charged fee is negative 
 
 `Merchant` contains `title`, nullable `city`, `country`, `mcc`, `location`, and optional bank `category`. `title` is the store/service name, the recipient of an outgoing P2P transfer, or the sender of an incoming payment when available. A known name with unknown place is still a structured merchant with null place fields.
 
+`city` holds the text supplied in the field or position the bank normally uses for the merchant's city. The value can be a city name, a URL, a domain name, a phone number, or another identifier. A URL or phone number in free text alone does not establish a city field.
+
 `NonParsedMerchant` contains `fullTitle`, nullable `mcc` and `location`, and optional `category`. `fullTitle` holds merchant text with unresolved name/place boundaries; selection follows [MERCHANT-001](quality/merchants.md#merchant-001-preserve-known-field-boundaries). `location` has `latitude` and `longitude`. MCC is numeric; bank category is a string fallback when no MCC is supplied. Do not derive MCC from a name.
 
-Country representations documented by the domain include alpha-2, alpha-3, numeric strings, and names. Preserve confirmed country information; do not guess a country from a weak suffix match. Parsing rules live in [merchant quality](quality/merchants.md).
+Country representations documented by the domain include alpha-2, alpha-3, numeric strings, and names. Identify field boundaries under [MERCHANT-001](quality/merchants.md#merchant-001-preserve-known-field-boundaries) and preserve confirmed country information as specified for each merchant type in [MERCHANT-003](quality/merchants.md#merchant-003-retain-enrichment-and-counterparty-identity).
 
 Merchant name/place fields and `comment` follow [MERCHANT-002's cleanup rule](quality/merchants.md#merchant-002-normalize-after-structural-parsing).
 

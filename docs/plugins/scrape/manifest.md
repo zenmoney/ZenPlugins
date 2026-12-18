@@ -37,14 +37,10 @@ The entrypoint module exports `scrape` or `main`, never both. The loader adapts 
 
 The shared webpack build writes `build/<source-name>/index.js`, a generated `ZenmoneyManifest.xml` and, when present, an unchanged `preferences.xml`. The generated XML preserves author metadata. The bundle exposes the `main` interface; it does not expose the source `scrape` function.
 
-A bank plugin may also define `merchantFormats.ts` beside the XML, for example `export const merchantFormats = ['c{3,13}mCC', 'm c{3,13} CCC']`. The build writes the ordered array to `merchantFormats.json` in the package root. Do not import it from the entrypoint or list it in the XML. Omit the file if the bank has no parsing profile.
-
-PR checks and `yarn build` reject empty profiles and profiles in `bootloader` or module plugins. A bank with a profile must declare `<company>` directly under `<provider>`. Its value must be a decimal integer from `-2147483648` to `2147483647`, without leading zeros, a plus sign or `-0`.
-
-List distinct formats in the order they should be tried. Each format contains one merchant name (`m`), one city (`c` or `c{min,max}`), and optionally a country code (`CC` or `CCC`), in any order. Join adjacent fields directly or separate them with one ASCII space.
-
-Use bare `c` with or without spaces (e.g. `mcCC`, `CCm c`, `m c CC`). To specify a city width, use `c{min,max}` (e.g. `CCm c{3,13}`). Both bounds must use ASCII digits and satisfy `3 <= min <= max <= 30`.
-
-Local debugging follows the same file conventions. A missing `preferences.xml` means an empty settings form; errors reading an existing file remain failures. Settings required by an operation, including the scrape adapter's [start date](preferences.md#scrape-history-start-date), still need to be supplied.
+Local debugging follows the same file conventions. A missing `preferences.xml` means an empty settings form. Errors reading an existing file remain failures. Settings required by an operation, including the scrape adapter's [start date](preferences.md#scrape-history-start-date), still need to be supplied.
 
 Validate identifier/path consistency, the entrypoint, optional settings, explicit interaction policy, user-facing language, and the target production build. Keep local credentials and Bootloader overrides out of the manifest.
+
+### Merchant formats
+
+Only `scrape` plugins support `merchantFormats.ts`. Place it beside `ZenmoneyManifest.xml`. The build writes the ordered array to `merchantFormats.json` in the package root. Do not import the file from the entrypoint or list it in the XML. See [MERCHANT-004](quality/merchants.md#merchant-004-describe-known-fulltitle-layouts) for when to include the file, syntax and examples.
