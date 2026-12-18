@@ -119,11 +119,12 @@ describe('[model] merchant format ownership', () => {
 
 // Validation preserves precedence and never repairs whitespace or guesses a city width.
 describe('[model] merchant format grammar', () => {
-  // Joining fields must not require or insert a city width.
+  // Validation must not insert a city width or fill in an omitted minimum.
   test('preserves joined and spaced fields, optional country codes and inclusive ASCII widths', () => {
     const formats = Object.freeze([
       'm c', 'c m', 'm CC c', 'c CCC m',
       'mc', 'cm', 'cmCC', 'mcCC', 'mc CCC', 'CCmc', 'mCCc', 'cCCm', 'm cCC', 'CCm c', 'c mCC', 'c mCCC',
+      'c{,3}mCC', 'c{,13}mCC', 'm c{,30} CCC', 'CCC c{,013}m',
       'c{3,3}mCC', 'CCm c{3,30}', 'm c{30,30} CCC', 'CCC c{03,013}m'
     ])
     expect(validateMerchantFormats('bank', bank, formats)).toEqual(formats)
@@ -164,6 +165,7 @@ describe('[model] merchant format grammar', () => {
   // Reject the entire format rather than silently repairing syntax, separators or widths.
   test.each([
     'm c{2,30}', 'c{3,31}m', 'mc{5,4}',
+    'mc{,0}', 'mc{,2}', 'mc{,31}', 'mc{,}', 'mc{, 13}', 'mc{ ,13}', 'mc{,١٣}', 'mc{13,}',
     'mc{３,13}', 'mc{3,١٣}', 'm c{13}', 'm c{3, 13}',
     ' m c', 'm c ', 'm  c', 'm\tc', 'm\u00a0c', 'm c\n',
     'm-cc', 'm c CC!', 'm c C', 'm c CCCC',
