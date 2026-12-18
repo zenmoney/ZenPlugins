@@ -41,9 +41,9 @@ A bank plugin may also define `merchantFormats.ts` beside the XML, for example `
 
 PR checks and `yarn build` reject empty profiles and profiles in `bootloader` or module plugins. A bank with a profile must declare `<company>` directly under `<provider>`. Its value must be a decimal integer from `-2147483648` to `2147483647`, without leading zeros, a plus sign or `-0`.
 
-List distinct formats in the order they should be tried. Each format contains one merchant name (`m`), one city (`c` or `c{min,max}`), and optionally a country code (`CC` or `CCC`), in any order. Join adjacent fields directly or with one space.
+List distinct formats in the order they should be tried. Each format contains one merchant name (`m`), one city (`c` or `c{min,max}`), and optionally a country code (`CC` or `CCC`), in any order. Join adjacent fields directly or separate them with one ASCII space.
 
-Use bare `c` only when a space separates every pair of fields (e.g. `m c CC`). If any two fields touch, use `c{min,max}` (e.g. `CCm c{3,13}`). All explicit ranges must satisfy `3 <= min <= max <= 30` and use ASCII digits.
+Use bare `c` with or without spaces (e.g. `mcCC`, `CCm c`, `m c CC`). To specify a city width, use `c{min,max}` (e.g. `CCm c{3,13}`). Both bounds must use ASCII digits and satisfy `3 <= min <= max <= 30`.
 
 Local debugging follows the same file conventions. A missing `preferences.xml` means an empty settings form; errors reading an existing file remain failures. Settings required by an operation, including the scrape adapter's [start date](preferences.md#scrape-history-start-date), still need to be supplied.
 
