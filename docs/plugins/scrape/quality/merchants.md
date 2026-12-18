@@ -21,7 +21,7 @@ Inspect all available relevant source fields together: separate counterparty fie
 | Separate merchant name and place fields | Preserve both fields. Split the place into city and country only when the bank's fields or layout establish the boundary. |
 | Observed examples establish that a field or extracted fragment contains only a name, such as `G. SHOP`, with no contrary evidence in that format/class | Use `title: "G. SHOP"` with null unknown place fields, including when the source is a transaction description |
 | A real counterexample shows mixed name/place text in a previously name-only format | Refine parsing using the distinguishing evidence; use `fullTitle` for the affected ambiguous form when the boundary remains unresolved |
-| Confirmed `SHOP_NAME / CITY / COUNTRY` layout | Separate title, city, and country |
+| The bank uses `NAME / CITY / COUNTRY`, as in `PYATEROCHKA / MOSCOW / RUS` | Split at the slashes and return `title: "PYATEROCHKA"`, `city: "MOSCOW"`, and `country: "RUS"` |
 | The bank uses `COUNTRY / CITY / NAME`, as in `RUS / MOSCOW / PYATEROCHKA` | Use `title: "PYATEROCHKA"`, `city: "MOSCOW"`, and `country: "RUS"` |
 | The same bank supplies `IRL / APPLE.COM / ITUNES` in the same layout | Use `title: "ITUNES"`, `city: "APPLE.COM"`, and `country: "IRL"`. The domain occupies the confirmed city field. |
 | Confirmed `AMAZON*MARKETPLACE//SEATTLE/US` layout | Parse according to this format, preserving the merchant name |
@@ -78,7 +78,9 @@ Verification: full transactions cover the table cases, enrichment, P2P direction
 
 ## MERCHANT-004 Describe known fullTitle layouts
 
-Describe the exact `merchant.fullTitle` emitted by the converter under [MERCHANT-001](#merchant-001-preserve-known-field-boundaries). The plugin MUST declare each observed layout that the syntax can express in [`merchantFormats.ts`](../manifest.md#merchant-formats). A single transaction can establish the field order and separators even when several splits between name and city are possible. City length limits require [additional evidence](#choosing-formats-and-their-order).
+When fixed columns identify the fields, the converter MUST split them under [MERCHANT-001](#merchant-001-preserve-known-field-boundaries). For example, a confirmed layout with 25 characters for the name, 13 for the city and 2 for the country code yields a structured `Merchant`.
+
+Describe the exact `merchant.fullTitle` emitted by the converter. The plugin MUST declare each confirmed layout that the syntax can express in [`merchantFormats.ts`](../manifest.md#merchant-formats). City length limits require [additional evidence](#choosing-formats-and-their-order).
 
 ### Format syntax
 
@@ -109,13 +111,16 @@ A single ASCII space between tokens requires whitespace at that boundary in `ful
 
 The format MUST allow the intended split between the complete merchant name, city and optional country code. The name can include words that look like a city or country code. Other possible splits are expected.
 
-List more specific formats first. Prefer splits at word boundaries over splits inside a word. For example, if the bank emits all three layouts, list `m c{,12} CC`, then `m c{,13}CC`, then `mc{,13}CC`. Check overlapping formats against other `fullTitle` values from the same bank. Do not add speculative alternatives.
+List more specific formats first. Prefer splits at word boundaries over splits inside a word. Check overlapping formats against other `fullTitle` values from the same bank. Do not add speculative alternatives.
 
-Use `c` by default. Before declaring a length limit, you MUST confirm that the bank truncates the [`city` field](../transactions.md#merchant-and-comment) in this layout. For example, compare the fragment with the complete value in another field of the same transaction.
+Omitting the space between `m` and `c` in either order (`mc`, `cm`, `mc CC`) allows splits inside words and can make parsing more expensive. Before adding such a format, you MUST verify in several original transactions from the same bank with this layout that the name and city run together or that all whitespace between them is field padding.
 
-You MUST verify the cutoff across several transactions from the same bank with the same layout. Look for different values consistently cut off at the same width. Truncated domains in the city field count as evidence just like truncated city names.
+Use `c` by default. You MUST verify any explicit width across several transactions from the same bank with the same layout. The shortest and longest values in a sample alone cannot establish either bound.
 
-Declare the confirmed upper bound with `c{,n}`. Use `c{min,max}` only when the data also establishes a minimum. The shortest and longest values in a sample alone cannot establish either bound. Keep `c` while the cutoff is unknown.
+- **Variable width.** For `c{,n}`, you MUST confirm that the bank consistently truncates different [`city` values](../transactions.md#merchant-and-comment) at `n` characters. For example, compare a fragment with the complete value in another field of the same transaction. Truncated domains count as evidence just like truncated city names. Use a range `c{min,max}` only when the data also establishes a minimum.
+- **Exact width.** For `c{n,n}`, the bank's layout MUST show that the city field always occupies `n` characters in this variant, including padding. Padding after values of different lengths can confirm the width even if no value is truncated.
+
+If the bank omits the separator before a two-letter country code only when the city field fills all `n` positions, that variant MUST use the exact width `c{n,n}CC`. For a 13-character field, use `m c{13,13}CC` if a separator before the city is required, or `mc{13,13}CC` if the name and city can run together.
 
 | Evidence for the final `fullTitle` | Expected decision |
 | --- | --- |
@@ -131,14 +136,12 @@ Declare the confirmed upper bound with `c{,n}`. Use `c{min,max}` only when the d
 
 ### How spaces affect city width
 
-When a fixed column width and position determine where the name and city meet, the converter MUST split them under [MERCHANT-001](#merchant-001-preserve-known-field-boundaries). A maximum such as `c{,13}` also allows shorter values, so the boundary can remain ambiguous.
-
 For each possible split of `fullTitle`, count padding inside the city field toward its length. A value that fills the declared width may be truncated. If a space separates the field from the next one, exclude it from the width and write it explicitly in the format.
 
 | `fullTitle` | How the intended split counts spaces | Format |
 | --- | --- | --- |
 | `SHOP BIELSKO-BIAL PL` | The 12-character city field ends before the separator | `m c{,12} CC` |
-| `SHOP BIELSKO-BIAL PL` | The trailing space belongs to the city field and counts as its 13th character | `m c{,13}CC` |
+| `SHOP BIELSKO-BIAL PL` | The trailing space counts as the 13th character of the city field. Shorter fields can also directly precede the code in this layout | `m c{,13}CC` |
 | `SHOP SAN FRANCISCO US` | The city occupies all 13 positions and a separate space precedes the country code | `m c{,13} CC` |
 | `SHOPSAN FRANCISCO US` | The name and city run together and the country code still has a separate delimiter | `mc{,13} CC` |
 

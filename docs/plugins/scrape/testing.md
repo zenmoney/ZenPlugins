@@ -28,11 +28,11 @@ A single bank-side case MAY expect a complete transfer half with its `groupKeys`
 
 Bank parsing/classification, including helper tests, follows the shared [observed-evidence rule](../../project/fixtures.md#observed-evidence).
 
-A single record can justify a parsing rule when the bank format shows how to identify the fields. For example, the slashes in `PYATEROCHKA / MOSCOW / RUS` mark the boundaries in that format. When changing a test expectation from `fullTitle` to separate name and place fields, identify the source field or feature of the layout that establishes where the name ends. See [MERCHANT-001](quality/merchants.md#merchant-001-preserve-known-field-boundaries).
+A single record can justify a parsing rule when the bank format shows how to identify the fields. Keep the observed record and expected result together. Apply the rule within that format and refine it when a real counterexample appears.
 
-For explicit city length limits in `merchantFormats.ts`, follow the [truncation and evidence requirements in MERCHANT-004](quality/merchants.md#choosing-formats-and-their-order).
+Check merchant data against [all applicable merchant parsing rules](quality/merchants.md).
 
-Keep the observed record and expected result together. Apply the rule within that format and refine it when a real counterexample appears. For comments and operation types, use the most informative interpretation the source supports. Leave missing amounts, currencies, or field meanings unresolved when the source cannot establish them.
+For comments and operation types, use the most informative interpretation the source supports. Leave missing amounts, currencies, or field meanings unresolved when the source cannot establish them.
 
 ### Model boundary
 
