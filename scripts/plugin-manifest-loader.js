@@ -61,18 +61,14 @@ function merchantFormatError (value) {
 
   const kinds = new Set()
   let consumed = 0
-  let joined = false
-  let hasRange = false
   for (const [token, field, min, max] of value.matchAll(/ ?(m|c(?:\{([0-9]+),([0-9]+)\})?|CCC?)/gy)) {
     const kind = field[0]
     if (kinds.has(kind)) return `duplicate field ${kind === 'C' ? 'CC or CCC' : kind}`
     kinds.add(kind)
-    if (consumed > 0 && !token.startsWith(' ')) joined = true
     if (min != null) {
       const minimum = Number(min)
       const maximum = Number(max)
       if (minimum < 3 || minimum > maximum || maximum > 30) return 'city width must satisfy 3 <= min <= max <= 30'
-      hasRange = true
     }
     consumed += token.length
   }
@@ -82,7 +78,6 @@ function merchantFormatError (value) {
   }
   if (!kinds.has('m')) return 'missing merchant field m'
   if (!kinds.has('c')) return 'missing city field c or c{min,max}'
-  if (joined && !hasRange) return 'joined fields require an explicit city width like c{3,13}, or separate all fields with spaces'
   return null
 }
 

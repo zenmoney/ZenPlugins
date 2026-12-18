@@ -64,7 +64,7 @@ test('[model] discovery reports broken links, invalid formats and misplaced prof
       }
       const file = path.join(directory, 'merchantFormats.ts')
       if (name === 'broken') fs.symlinkSync('missing.ts', file)
-      else fs.writeFileSync(file, `export const merchantFormats: string[] = ['${name === 'invalid' ? 'mc' : 'm c'}']`)
+      else fs.writeFileSync(file, `export const merchantFormats: string[] = ['${name === 'invalid' ? 'mc{2,30}' : 'mc'}']`)
     }
     const errors = profileErrors(discoverPlugins(root))
     expect(errors).toHaveLength(5)
@@ -75,7 +75,7 @@ test('[model] discovery reports broken links, invalid formats and misplaced prof
       expect.stringContaining('statement-bank/merchantFormats.ts is only supported for bank plugins'),
       expect.stringContaining('document/merchantFormats.ts is only supported for bank plugins')
     ]))
-    expect(errors).toContainEqual(expect.stringContaining('invalid/merchantFormats.ts: merchantFormats[0] = "mc": joined fields'))
+    expect(errors).toContainEqual(expect.stringContaining('invalid/merchantFormats.ts: merchantFormats[0] = "mc{2,30}": city width'))
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
@@ -119,11 +119,14 @@ describe('[model] merchant format ownership', () => {
 
 // Validation preserves precedence and never repairs whitespace or guesses a city width.
 describe('[model] merchant format grammar', () => {
-  test('preserves field order, optional country codes and inclusive ASCII widths', () => {
-    const formats = ['m c', 'c m', 'm CC c', 'c CCC m', 'c{3,3}mCC', 'CCm c{3,30}', 'm c{30,30} CCC', 'CCC c{03,013}m']
-    expect(validateMerchantFormats('bank', bank, formats)).toEqual([
-      'm c', 'c m', 'm CC c', 'c CCC m', 'c{3,3}mCC', 'CCm c{3,30}', 'm c{30,30} CCC', 'CCC c{03,013}m'
+  // Joining fields must not require or insert a city width.
+  test('preserves joined and spaced fields, optional country codes and inclusive ASCII widths', () => {
+    const formats = Object.freeze([
+      'm c', 'c m', 'm CC c', 'c CCC m',
+      'mc', 'cm', 'cmCC', 'mcCC', 'mc CCC', 'CCmc', 'mCCc', 'cCCm', 'm cCC', 'CCm c', 'c mCC', 'c mCCC',
+      'c{3,3}mCC', 'CCm c{3,30}', 'm c{30,30} CCC', 'CCC c{03,013}m'
     ])
+    expect(validateMerchantFormats('bank', bank, formats)).toEqual(formats)
   })
 
   test.each([
@@ -138,9 +141,10 @@ describe('[model] merchant format grammar', () => {
     expect(() => validateMerchantFormats('bank', bank, value)).toThrow(reason)
   })
 
+  // Each malformed entry must be identifiable even after a missing array element.
   test('reports holes and key diagnostic clues with entry indices', () => {
     const formats = ['c m']
-    formats[2] = 'mc'
+    formats[2] = 'mc{3}'
     formats[3] = 'c m'
     formats[4] = 'mc{2,30}'
     let caught: unknown
@@ -152,13 +156,14 @@ describe('[model] merchant format grammar', () => {
     expect(caught).toBeInstanceOf(Error)
     const message = (caught as Error).message
     expect(message).toMatch(/merchantFormats\[1\]/)
-    expect(message).toMatch(/merchantFormats\[2\].*joined/i)
+    expect(message).toMatch(/merchantFormats\[2\].*ASCII digits/)
     expect(message).toMatch(/merchantFormats\[3\].*merchantFormats\[0\]/)
     expect(message).toMatch(/merchantFormats\[4\].*3 <= min <= max <= 30/)
   })
 
+  // Reject the entire format rather than silently repairing syntax, separators or widths.
   test.each([
-    'mc', 'CCm c', 'c mCCC', 'm c{2,30}', 'c{3,31}m', 'mc{5,4}',
+    'm c{2,30}', 'c{3,31}m', 'mc{5,4}',
     'mc{３,13}', 'mc{3,١٣}', 'm c{13}', 'm c{3, 13}',
     ' m c', 'm c ', 'm  c', 'm\tc', 'm\u00a0c', 'm c\n',
     'm-cc', 'm c CC!', 'm c C', 'm c CCCC',
