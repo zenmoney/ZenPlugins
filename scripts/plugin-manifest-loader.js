@@ -61,23 +61,23 @@ function merchantFormatError (value) {
 
   const kinds = new Set()
   let consumed = 0
-  for (const [token, field, min, max] of value.matchAll(/ ?(m|c(?:\{([0-9]+),([0-9]+)\})?|CCC?)/gy)) {
+  for (const [token, field, min, max] of value.matchAll(/ ?(m|c(?:\{([0-9]*),([0-9]+)\})?|CCC?)/gy)) {
     const kind = field[0]
     if (kinds.has(kind)) return `duplicate field ${kind === 'C' ? 'CC or CCC' : kind}`
     kinds.add(kind)
-    if (min != null) {
-      const minimum = Number(min)
+    if (max != null) {
+      const minimum = min === '' ? 3 : Number(min)
       const maximum = Number(max)
       if (minimum < 3 || minimum > maximum || maximum > 30) return 'city width must satisfy 3 <= min <= max <= 30'
     }
     consumed += token.length
   }
   if (consumed !== value.length) {
-    if (value[consumed] === '{') return 'use c{min,max} with ASCII digits for the city width'
-    return `unexpected text at position ${consumed + 1}; expected m, c, c{min,max}, CC or CCC`
+    if (value[consumed] === '{') return 'use c{min,max} or c{,max} with ASCII digits for the city width'
+    return `unexpected text at position ${consumed + 1}; expected m, c, c{min,max}, c{,max}, CC or CCC`
   }
   if (!kinds.has('m')) return 'missing merchant field m'
-  if (!kinds.has('c')) return 'missing city field c or c{min,max}'
+  if (!kinds.has('c')) return 'missing city field c, c{min,max} or c{,max}'
   return null
 }
 

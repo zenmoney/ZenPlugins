@@ -101,7 +101,7 @@ Each format describes possible splits of the entire `fullTitle`. For example, `m
 
 Tokens are case-sensitive. Each uppercase `C` represents one letter of a country code. A single `C` is invalid. Each format must contain exactly one name and one city field, with at most one country code.
 
-Use ASCII digits for widths. The bounds in `c{min,max}` must satisfy `3 <= min <= max <= 30`.
+Use ASCII digits for widths. The bounds must satisfy `3 <= n <= 30` in `c{,n}` and `3 <= min <= max <= 30` in `c{min,max}`.
 
 A single ASCII space between tokens requires whitespace at that boundary in `fullTitle`. The separator is excluded from both fields. Adjacent tokens allow a split at any character boundary, including next to a space. For example, `mc CC` requires a separator only before the country code. `mcCC` allows spaces at either boundary.
 
