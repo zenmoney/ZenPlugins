@@ -8,17 +8,22 @@ import {
   fetchExternalTransfers,
   fetchFlexibleEarnPositions,
   fetchInternalTransfers,
+  fetchOnChainEarnPositions,
+  fetchOnChainEarnTransfers,
   fetchUnifiedWallet,
   fetchFinancialTransactions,
-  login
+  login,
+  parseOnChainEarnTransferAccount
 } from './api'
 import {
   createFlexibleEarnAccount,
   createFundingAccount,
+  createOnChainEarnAccount,
   createUnifiedAccount,
   convertEarnTransfers,
   convertExternalTransfers,
   convertInternalTransfers,
+  convertOnChainEarnTransfers,
   convertTransaction,
   parseCardConversionFeePercent,
   parseTransferAssets,
@@ -44,35 +49,43 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     ? parseCardConversionFeePercent(preferences.cardConversionFeePercent)
     : 0
 
-  const [balances, convertUsdtValues, flexibleEarnPositions, unifiedWallet] = await Promise.all([
+  const [balances, convertUsdtValues, flexibleEarnPositions, onChainEarnPositions, unifiedWallet] = await Promise.all([
     fetchAccounts(auth.credentials),
     fetchConvertCoinUsdtValues(auth.credentials),
     fetchFlexibleEarnPositions(auth.credentials),
+    fetchOnChainEarnPositions(auth.credentials),
     fetchUnifiedWallet(auth.credentials)
   ])
-  const earnUsdtPrices = await fetchEarnUsdtPrices(auth.credentials, flexibleEarnPositions)
+  const earnUsdtPrices = await fetchEarnUsdtPrices(auth.credentials, [...flexibleEarnPositions, ...onChainEarnPositions])
   const unifiedAccount = createUnifiedAccount(unifiedWallet)
   const fundingAccount = createFundingAccount(balances, convertUsdtValues)
   const flexibleEarnAccount = createFlexibleEarnAccount(flexibleEarnPositions, earnUsdtPrices)
+  // Reported even without positions: Bybit returns only the positions held at
+  // the moment, so an account created only for a non-empty list would keep its
+  // last balance once that list becomes empty.
+  const onChainEarnAccount = createOnChainEarnAccount(onChainEarnPositions, earnUsdtPrices)
   const endDate = toDate ?? new Date()
   const transactions: Transaction[] = []
 
   if (preferences.syncTransfers === true) {
     const transferAssets = parseTransferAssets(preferences.transferAssets)
+    const onChainEarnTransferAccount = parseOnChainEarnTransferAccount(preferences.onChainEarnTransferAccount)
     // Keep history endpoints sequential. Besides making rate limiting
     // deterministic, this avoids bursts from three independent cursor loops.
     const external = await fetchExternalTransfers(auth.credentials, fromDate, endDate)
     const internal = await fetchInternalTransfers(auth.credentials, fromDate, endDate)
     const earn = await fetchEarnTransfers(auth.credentials, fromDate, endDate)
+    const onChainEarn = await fetchOnChainEarnTransfers(auth.credentials, onChainEarnPositions, fromDate, toDate)
     transactions.push(
       ...convertExternalTransfers(external, preferences.externalTransferAccount ?? 'funding', transferAssets),
       ...convertInternalTransfers(internal, transferAssets),
-      ...convertEarnTransfers(earn, preferences.earnTransferAccount ?? 'funding', transferAssets)
+      ...convertEarnTransfers(earn, preferences.earnTransferAccount ?? 'funding', transferAssets),
+      ...convertOnChainEarnTransfers(onChainEarn, onChainEarnTransferAccount, transferAssets)
     )
   }
   if (!shouldSyncCard) {
     return {
-      accounts: [unifiedAccount, fundingAccount, flexibleEarnAccount],
+      accounts: [unifiedAccount, fundingAccount, flexibleEarnAccount, onChainEarnAccount],
       transactions: withoutSkippedAccounts(transactions)
     }
   }
@@ -87,7 +100,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     flexibleEarnAccount
   )
   if (ZenMoney.isAccountSkipped(cardSettlementAccount.id)) {
-    return { accounts: [unifiedAccount, fundingAccount, flexibleEarnAccount], transactions: withoutSkippedAccounts(transactions) }
+    return { accounts: [unifiedAccount, fundingAccount, flexibleEarnAccount, onChainEarnAccount], transactions: withoutSkippedAccounts(transactions) }
   }
 
   const financialEntries = await fetchFinancialTransactions(auth.credentials, fromDate, endDate)
@@ -109,7 +122,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   )
 
   return {
-    accounts: [unifiedAccount, fundingAccountWithoutHolds, flexibleEarnAccount],
+    accounts: [unifiedAccount, fundingAccountWithoutHolds, flexibleEarnAccount, onChainEarnAccount],
     transactions: withoutSkippedAccounts(transactions)
   }
 }

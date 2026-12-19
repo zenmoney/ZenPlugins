@@ -7,6 +7,7 @@ Read-only synchronization of Bybit wallets and, optionally, Bybit Card transacti
 - **Bybit Unified** — the Unified wallet equity reported by Bybit, stored using ZenMoney's shared USDT accounting unit.
 - **Bybit Funding** — all non-zero Funding assets, valued in USDT through Bybit's own Convert valuation.
 - **Bybit Flexible Earn** — every Flexible Earn asset, valued in USDT with Bybit's own spot prices. The account is marked as savings.
+- **Bybit On-Chain Earn** — every On-Chain Earn position, valued the same way and also marked as savings. Bybit returns only the positions currently held, so the account is created even when there are none: after a full redemption its balance drops to zero instead of keeping the last value.
 
 The Card is a payment instrument, not an independent wallet with a reliable separate balance. Enabling Card sync imports its purchases into the wallet chosen in the Card's *Paying With* settings, without creating a duplicate "Bybit Card" balance.
 
@@ -15,7 +16,8 @@ The Card is a payment instrument, not an independent wallet with a reliable sepa
 - Confirmed on-chain deposits, deposits from another Bybit account and successful withdrawals are imported with stable operation IDs.
 - Funding ↔ Unified transfers are imported as balanced transfers between the two ZenMoney accounts.
 - Flexible Earn subscriptions and redemptions are imported as balanced transfers between Flexible Earn and the source wallet selected by the user.
-- Bybit does not expose the destination wallet of an older external deposit or the source wallet of an older Earn order. The plugin therefore asks for both settings and never guesses.
+- An On-Chain Earn subscription is imported as a balanced transfer from the wallet chosen in the settings (Funding unless changed) while its position is still held. [`GET /v5/earn/order`](https://bybit-exchange.github.io/docs/v5/finance/earn/easy-onchain/order-history) cannot list On-Chain Earn orders: for `category=OnChain` it requires `orderId` or `orderLinkId`. The plugin therefore reads only the order named by each position that [`GET /v5/earn/position`](https://bybit-exchange.github.io/docs/v5/finance/earn/easy-onchain/position) returns, and Bybit returns only the positions currently held. On-Chain Earn redemptions are not imported; the balances of both accounts still follow Bybit.
+- Bybit does not expose the destination wallet of an older external deposit or the source wallet of an Earn order. The plugin uses the wallets chosen in the settings instead of guessing.
 - Crypto wallets use USDT as the shared accounting unit. Bybit's USD-reported equity and USD-pegged transfer amounts use nominal 1:1 USD/USDT parity; this is an accounting convention, not a guarantee that USD-pegged assets always trade exactly at parity. USDT, USDC, FDUSD, TUSD and USD transfers can be imported at nominal amount. Non-stable assets remain included in live USDT account valuation, but are not represented as historical USDT cash flow without a trustworthy historical quote.
 - The first synchronization reads the requested external history. Internal wallet and Flexible Earn history is limited to the latest 180 days to stay within Bybit API limits; later synchronizations continue incrementally from ZenMoney's last successful date.
 
@@ -48,7 +50,7 @@ The Card is a payment instrument, not an independent wallet with a reliable sepa
 2. Select **Read-Only** permissions.
 3. Enable only the read permissions needed by the active features:
    - **Wallet** for wallet balances and transfer history;
-   - **Earn** for Flexible Earn positions;
+   - **Earn** for Flexible Earn and On-Chain Earn positions;
    - **Exchange History** for Funding asset valuation;
    - **Bybit Card** only when Card transaction sync is enabled.
 4. Never enable trading, transfer or withdrawal permissions.

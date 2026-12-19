@@ -10,6 +10,7 @@ export interface Preferences {
   transferAssets?: string
   externalTransferAccount?: 'funding' | 'unified'
   earnTransferAccount?: 'funding' | 'unified'
+  onChainEarnTransferAccount?: string
   // `auto` is retained solely to produce a migration error for old local
   // preferences created before the plugin required an explicit choice.
   cardPaymentSource?: 'auto' | 'earn' | 'funding'
@@ -45,6 +46,12 @@ export interface FlexibleEarnPosition {
   coin: string
   amount: number
   availableAmount: number
+}
+
+export interface OnChainEarnPosition {
+  coin: string
+  amount: number
+  orderId: string
 }
 
 export interface UnifiedWallet {

@@ -8,6 +8,8 @@ import {
   fetchExternalTransfers as fetchExternalTransfersApi,
   fetchFundingBalances,
   fetchInternalTransfers as fetchInternalTransfersApi,
+  fetchOnChainEarnOrder,
+  fetchOnChainEarnPositions as fetchOnChainEarnPositionsApi,
   fetchUnifiedWallet as fetchUnifiedWalletApi
 } from './fetchApi'
 import {
@@ -20,6 +22,7 @@ import {
   EarnTransfer,
   ExternalTransfer,
   InternalTransfer,
+  OnChainEarnPosition,
   UnifiedWallet,
   Preferences
 } from './models'
@@ -112,7 +115,11 @@ export async function fetchFlexibleEarnPositions (creds: Credentials): Promise<F
   return await fetchFlexibleEarnPositionsApi(creds)
 }
 
-export async function fetchEarnUsdtPrices (creds: Credentials, positions: FlexibleEarnPosition[]): Promise<Map<string, number>> {
+export async function fetchOnChainEarnPositions (creds: Credentials): Promise<OnChainEarnPosition[]> {
+  return await fetchOnChainEarnPositionsApi(creds)
+}
+
+export async function fetchEarnUsdtPrices (creds: Credentials, positions: Array<{ coin: string }>): Promise<Map<string, number>> {
   return await fetchEarnUsdtPricesApi(creds, positions)
 }
 
@@ -130,6 +137,32 @@ export async function fetchInternalTransfers (creds: Credentials, fromDate: Date
 
 export async function fetchEarnTransfers (creds: Credentials, fromDate: Date, toDate: Date): Promise<EarnTransfer[]> {
   return await fetchEarnTransfersApi(creds, fromDate, toDate)
+}
+
+export function parseOnChainEarnTransferAccount (value?: string): 'funding' | 'unified' {
+  if (value == null || value === 'funding') return 'funding'
+  if (value === 'unified') return 'unified'
+  throw new InvalidPreferencesError('Bybit: choose the On-Chain Earn source wallet: Funding or Unified')
+}
+
+/**
+ * /v5/earn/order cannot list On-Chain Earn orders: for category=OnChain it
+ * requires orderId or orderLinkId. The order ID comes from a held position, so
+ * only the order named by each position in the current response is read. The
+ * order is requested by ID, not by date, hence the interval is applied here.
+ */
+export async function fetchOnChainEarnTransfers (
+  creds: Credentials,
+  positions: OnChainEarnPosition[],
+  fromDate: Date,
+  toDate?: Date | null
+): Promise<EarnTransfer[]> {
+  const transfers: EarnTransfer[] = []
+  for (const position of positions) {
+    const orders = await fetchOnChainEarnOrder(creds, position.orderId)
+    transfers.push(...orders.filter(order => order.date >= fromDate && (toDate == null || order.date <= toDate)))
+  }
+  return transfers
 }
 
 export function isCardTransactionInRange (transaction: CardTransaction, fromDate: Date, toDate: Date): boolean {

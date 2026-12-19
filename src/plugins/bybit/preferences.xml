@@ -5,7 +5,7 @@
         obligatory="true"
         title="Read-only API Key"
         dialogTitle="Read-only API Key"
-        dialogMessage="Create a System-generated, Read-Only API key in Bybit Dashboard → API → Create New Key. Enable permissions: &quot;Bybit Card&quot; (transaction history), &quot;Earn → Earn&quot; (redeemable Flexible Earn balance), &quot;Wallet → Account Transfer / Subaccount Transfer&quot; (Funding balance), and &quot;Exchange → Exchange History&quot; (Funding coin valuation). Do NOT enable trading or withdrawal permissions. Paste the API Key here."
+        dialogMessage="Create a System-generated, Read-Only API key in Bybit Dashboard → API → Create New Key. Enable permissions: &quot;Bybit Card&quot; (transaction history), &quot;Earn → Earn&quot; (Flexible Earn and On-Chain Earn balances), &quot;Wallet → Account Transfer / Subaccount Transfer&quot; (Funding balance), and &quot;Exchange → Exchange History&quot; (Funding coin valuation). Do NOT enable trading or withdrawal permissions. Paste the API Key here."
         positiveButtonText="OK"
         negativeButtonText="Cancel"
         summary="|apiKey|{@s}"
@@ -47,7 +47,7 @@
         defaultValue="true"
         title="Sync wallet transfers"
         dialogTitle="Sync wallet transfers"
-        dialogMessage="Import confirmed external deposits and withdrawals, Funding ↔ Unified transfers, and Flexible Earn subscriptions/redemptions. Failed, pending and ambiguous records are ignored."
+        dialogMessage="Import confirmed external deposits and withdrawals, Funding ↔ Unified transfers, Flexible Earn subscriptions/redemptions, and subscriptions of the On-Chain Earn positions still held. Failed, pending and ambiguous records are ignored."
         summary="||{@s}"
     />
     <EditTextPreference
@@ -81,12 +81,22 @@
         entryValues="funding|unified"
         summary="|earnTransferAccount|{@s}"
     />
+    <ListPreference
+        key="onChainEarnTransferAccount"
+        defaultValue="funding"
+        title="On-Chain Earn source wallet"
+        dialogTitle="On-Chain Earn source wallet"
+        dialogMessage="Choose the wallet you use for On-Chain Earn subscriptions. Bybit's Earn order history omits the source account."
+        entries="Funding|Unified"
+        entryValues="funding|unified"
+        summary="|onChainEarnTransferAccount|{@s}"
+    />
     <CheckBoxPreference
         key="syncCard"
         defaultValue="false"
         title="Sync Bybit Card"
         dialogTitle="Sync Bybit Card"
-        dialogMessage="Enable only if you use a Bybit Card and granted its read-only permission. When off, the plugin shows Unified, Funding and Flexible Earn without creating a Card account or importing card purchases."
+        dialogMessage="Enable only if you use a Bybit Card and granted its read-only permission. When off, the plugin shows Unified, Funding, Flexible Earn and On-Chain Earn without creating a Card account or importing card purchases."
         summary="||{@s}"
     />
     <ListPreference
