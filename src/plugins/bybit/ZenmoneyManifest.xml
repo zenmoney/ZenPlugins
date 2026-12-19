@@ -5,7 +5,7 @@
     <description>
         Bybit Unified, Funding, Flexible Earn, On-Chain Earn and Card synchronization via the public Bybit V5 REST API.
         Requires a read-only API Key + Secret minted in Bybit Dashboard → API
-        with &quot;Bybit Card&quot;, &quot;Earn&quot;, &quot;Wallet&quot;, and &quot;Exchange History&quot; permissions enabled.
+        with &quot;Unified Trading (SPOT)&quot;, &quot;Bybit Card&quot;, &quot;Earn&quot;, &quot;Wallet&quot;, and &quot;Exchange History&quot; permissions enabled.
         Imports the native wallet balances. Card purchases are attached to the
         configured payment wallet, not imported as a duplicate Card balance.
     </description>

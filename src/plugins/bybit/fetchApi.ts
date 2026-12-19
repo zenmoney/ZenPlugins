@@ -184,7 +184,7 @@ async function callApi (creds: Credentials, request: BybitRequest, attempt = 0):
     const retMsg = getOptString(response.body, 'retMsg') ?? 'unknown error'
     // 10003 invalid api key, 10004 invalid sign, 33004 api key expired, 10005 permission denied
     if (retCode === 10003 || retCode === 10004 || retCode === 33004 || retCode === 10005) {
-      throw new InvalidPreferencesError(`Bybit: ${retMsg} (retCode=${retCode}). Recreate a read-only API key in Bybit Dashboard → API with Bybit Card, Earn, Wallet, and Exchange History permissions enabled.`)
+      throw new InvalidPreferencesError(`Bybit: ${retMsg} (retCode=${retCode}). Recreate a read-only API key in Bybit Dashboard → API with Unified Trading (SPOT), Bybit Card, Earn, Wallet, and Exchange History permissions enabled.`)
     }
     // 10002 timestamp outside the receive window: the clock drifted away, resync and retry
     if (retCode === 10002 && attempt < 2) {

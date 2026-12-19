@@ -49,11 +49,12 @@ The Card is a payment instrument, not an independent wallet with a reliable sepa
 1. In Bybit open **API** → **Create New Key** → **System-generated API Key**.
 2. Select **Read-Only** permissions.
 3. Enable only the read permissions needed by the active features:
-   - **Wallet** for wallet balances and transfer history;
+   - **Unified Trading → SPOT → Trade** for the Unified wallet balance. Without it Bybit answers the Unified balance request with `Permission denied` (`retCode=10005`) and synchronization stops. On a Read-Only key this checkbox only allows reading spot order information;
+   - **Wallet** for the Funding wallet balance and transfer history;
    - **Earn** for Flexible Earn and On-Chain Earn positions;
    - **Exchange History** for Funding asset valuation;
    - **Bybit Card** only when Card transaction sync is enabled.
-4. Never enable trading, transfer or withdrawal permissions.
+4. Keep the key Read-Only: never create a Read-Write key and never enable transfer or withdrawal permissions.
 5. Restrict the key to a trusted IP address when practical.
 
 Choose the account region from the predefined list. The plugin maps it to the

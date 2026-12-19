@@ -5,7 +5,7 @@
         obligatory="true"
         title="Read-only API Key"
         dialogTitle="Read-only API Key"
-        dialogMessage="Create a System-generated, Read-Only API key in Bybit Dashboard → API → Create New Key. Enable permissions: &quot;Bybit Card&quot; (transaction history), &quot;Earn → Earn&quot; (Flexible Earn and On-Chain Earn balances), &quot;Wallet → Account Transfer / Subaccount Transfer&quot; (Funding balance), and &quot;Exchange → Exchange History&quot; (Funding coin valuation). Do NOT enable trading or withdrawal permissions. Paste the API Key here."
+        dialogMessage="Create a System-generated, Read-Only API key in Bybit Dashboard → API → Create New Key. Enable permissions: &quot;Unified Trading → SPOT → Trade&quot; (Unified wallet balance; on a Read-Only key it only reads spot order information), &quot;Bybit Card&quot; (transaction history), &quot;Earn → Earn&quot; (Flexible Earn and On-Chain Earn balances), &quot;Wallet → Account Transfer / Subaccount Transfer&quot; (Funding balance), and &quot;Exchange → Exchange History&quot; (Funding coin valuation). Keep the key Read-Only: do NOT create a Read-Write key or enable withdrawal permissions. Paste the API Key here."
         positiveButtonText="OK"
         negativeButtonText="Cancel"
         summary="|apiKey|{@s}"
