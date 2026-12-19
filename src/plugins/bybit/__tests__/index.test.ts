@@ -4,11 +4,13 @@ const mockLogin = jest.fn()
 const mockFetchAccounts = jest.fn()
 const mockFetchConvertCoinUsdtValues = jest.fn()
 const mockFetchFlexibleEarnPositions = jest.fn()
+const mockFetchOnChainEarnPositions = jest.fn()
 const mockFetchEarnUsdtPrices = jest.fn()
 const mockFetchUnifiedWallet = jest.fn()
 const mockFetchExternalTransfers = jest.fn()
 const mockFetchInternalTransfers = jest.fn()
 const mockFetchEarnTransfers = jest.fn()
+const mockFetchOnChainEarnTransfers = jest.fn()
 const mockFetchFinancialTransactions = jest.fn()
 const mockFetchAuthorizationTransactions = jest.fn()
 
@@ -17,13 +19,16 @@ jest.mock('../api', () => ({
   fetchAccounts: mockFetchAccounts,
   fetchConvertCoinUsdtValues: mockFetchConvertCoinUsdtValues,
   fetchFlexibleEarnPositions: mockFetchFlexibleEarnPositions,
+  fetchOnChainEarnPositions: mockFetchOnChainEarnPositions,
   fetchEarnUsdtPrices: mockFetchEarnUsdtPrices,
   fetchUnifiedWallet: mockFetchUnifiedWallet,
   fetchExternalTransfers: mockFetchExternalTransfers,
   fetchInternalTransfers: mockFetchInternalTransfers,
   fetchEarnTransfers: mockFetchEarnTransfers,
+  fetchOnChainEarnTransfers: mockFetchOnChainEarnTransfers,
   fetchFinancialTransactions: mockFetchFinancialTransactions,
-  fetchAuthorizationTransactions: mockFetchAuthorizationTransactions
+  fetchAuthorizationTransactions: mockFetchAuthorizationTransactions,
+  parseOnChainEarnTransferAccount: jest.requireActual('../api').parseOnChainEarnTransferAccount
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -82,11 +87,13 @@ describe('Bybit scrape balance', () => {
     mockFetchFlexibleEarnPositions.mockResolvedValue([
       { coin: 'USDT', amount: 200, availableAmount: 200 }
     ])
+    mockFetchOnChainEarnPositions.mockResolvedValue([])
     mockFetchEarnUsdtPrices.mockResolvedValue(new Map([['USDT', 1]]))
     mockFetchUnifiedWallet.mockResolvedValue({ totalEquity: 1_070.621910189452 })
     mockFetchExternalTransfers.mockResolvedValue([])
     mockFetchInternalTransfers.mockResolvedValue([])
     mockFetchEarnTransfers.mockResolvedValue([])
+    mockFetchOnChainEarnTransfers.mockResolvedValue([])
     mockFetchFinancialTransactions.mockResolvedValue([])
     mockFetchAuthorizationTransactions.mockResolvedValue([])
   })
@@ -109,10 +116,59 @@ describe('Bybit scrape balance', () => {
     expect(result.accounts).toMatchObject([
       { id: 'bybit_unified', balance: 1_070.621910189452 },
       { id: 'bybit_funding', balance: 870.6219101894521 },
-      { id: 'bybit_flexible_earn', balance: 200 }
+      { id: 'bybit_flexible_earn', balance: 200 },
+      { id: 'bybit_on_chain_earn', balance: 0 }
     ])
     expect(result.accounts.find(account => account.id === 'bybit_card')).toBeUndefined()
   })
+
+  it.each([
+    [undefined, 'bybit_funding'],
+    ['unified', 'bybit_unified']
+  ])('[model] imports an On-Chain Earn subscription from the chosen wallet (%s)', async (onChainEarnTransferAccount, sourceAccountId) => {
+    // Invariant: the entrypoint prices the On-Chain Earn coins together with
+    // the Flexible Earn ones, reads the orders of the held positions for the
+    // requested interval and debits the wallet selected in the preferences,
+    // Funding when the setting was never saved.
+    const position = { coin: 'USDT', amount: 300, orderId: 'order-1' }
+    mockFetchOnChainEarnPositions.mockResolvedValue([position])
+    mockFetchOnChainEarnTransfers.mockResolvedValue([
+      { id: 'order-1', coin: 'USDT', amount: 300, type: 'Stake', date: new Date('2026-12-19T10:00:00.000Z') }
+    ])
+    const fromDate = new Date('2026-12-05T00:00:00.000Z')
+
+    const result = await scrape({
+      preferences: {
+        apiKey: 'key',
+        apiSecret: 'secret',
+        region: 'global',
+        startDate: '2026-01-01T00:00:00.000Z',
+        syncCard: false,
+        syncTransfers: true,
+        onChainEarnTransferAccount
+      },
+      fromDate,
+      isFirstRun: false,
+      isInBackground: false
+    })
+
+    const credentials = { apiKey: 'key', apiSecret: 'secret', baseUrl: 'https://api.bybit.com' }
+    expect(mockFetchEarnUsdtPrices).toHaveBeenCalledWith(credentials, [
+      { coin: 'USDT', amount: 200, availableAmount: 200 },
+      position
+    ])
+    expect(mockFetchOnChainEarnTransfers).toHaveBeenCalledWith(credentials, [position], fromDate, undefined)
+    expect(result.accounts.map(account => [account.id, account.balance])).toEqual([
+      ['bybit_unified', 1_070.621910189452],
+      ['bybit_funding', 870.6219101894521],
+      ['bybit_flexible_earn', 200],
+      ['bybit_on_chain_earn', 300]
+    ])
+    expect(result.transactions.map(transaction => transaction.movements.map(movement => movement.account))).toEqual([
+      [{ id: sourceAccountId }, { id: 'bybit_on_chain_earn' }]
+    ])
+  })
+
   it('does not count parked fiat that an open authorization already spent', async () => {
     // Bybit sells the coin the moment a purchase is authorized and parks the
     // proceeds in Funding, so the wallet still reports them while the very same

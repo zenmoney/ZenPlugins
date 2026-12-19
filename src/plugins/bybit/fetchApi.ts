@@ -11,6 +11,7 @@ import {
   ExternalTransfer,
   FlexibleEarnPosition,
   InternalTransfer,
+  OnChainEarnPosition,
   UnifiedWallet
 } from './models'
 
@@ -183,7 +184,7 @@ async function callApi (creds: Credentials, request: BybitRequest, attempt = 0):
     const retMsg = getOptString(response.body, 'retMsg') ?? 'unknown error'
     // 10003 invalid api key, 10004 invalid sign, 33004 api key expired, 10005 permission denied
     if (retCode === 10003 || retCode === 10004 || retCode === 33004 || retCode === 10005) {
-      throw new InvalidPreferencesError(`Bybit: ${retMsg} (retCode=${retCode}). Recreate a read-only API key in Bybit Dashboard → API with Bybit Card, Earn, Wallet, and Exchange History permissions enabled.`)
+      throw new InvalidPreferencesError(`Bybit: ${retMsg} (retCode=${retCode}). Recreate a read-only API key in Bybit Dashboard → API with Unified Trading (SPOT), Bybit Card, Earn, Wallet, and Exchange History permissions enabled.`)
     }
     // 10002 timestamp outside the receive window: the clock drifted away, resync and retry
     if (retCode === 10002 && attempt < 2) {
@@ -351,19 +352,33 @@ export async function fetchEarnTransfers (creds: Credentials, fromDate: Date, to
   for (const range of historyRanges(boundedFromDate, toDate, 7)) {
     const rows = await fetchCursorRows(creds, '/v5/earn/order', { ...range, category: 'FlexibleSaving' }, 'list')
     for (const row of rows) {
-      const type = getOptString(row, 'orderType')
-      if ((type !== 'Stake' && type !== 'Redeem') || getOptString(row, 'status') !== 'Success') continue
-      const id = getString(row, 'orderId')
-      transfers.set(id, {
-        id,
-        coin: getString(row, 'coin').toUpperCase(),
-        amount: parseAmountString(row, 'orderValue'),
-        type,
-        date: apiDate(getString(row, 'createdAt'))
-      })
+      const transfer = parseEarnTransfer(row)
+      if (transfer != null) transfers.set(transfer.id, transfer)
     }
   }
   return [...transfers.values()]
+}
+
+export function parseEarnTransfer (row: unknown): EarnTransfer | null {
+  const type = getOptString(row, 'orderType')
+  if ((type !== 'Stake' && type !== 'Redeem') || getOptString(row, 'status') !== 'Success') return null
+  return {
+    id: getString(row, 'orderId'),
+    coin: getString(row, 'coin').toUpperCase(),
+    amount: parseAmountString(row, 'orderValue'),
+    type,
+    date: apiDate(getString(row, 'createdAt'))
+  }
+}
+
+// For category=OnChain, /v5/earn/order requires orderId or orderLinkId.
+export async function fetchOnChainEarnOrder (creds: Credentials, orderId: string): Promise<EarnTransfer[]> {
+  const response = await callApi(creds, {
+    method: 'GET',
+    path: '/v5/earn/order',
+    query: { category: 'OnChain', orderId }
+  })
+  return getArray(response.body, 'result.list').flatMap(row => parseEarnTransfer(row) ?? [])
 }
 
 export async function fetchCardTransactionsPage (
@@ -434,6 +449,28 @@ export async function fetchFlexibleEarnPositions (creds: Credentials): Promise<F
   })
 }
 
+export async function fetchOnChainEarnPositions (creds: Credentials): Promise<OnChainEarnPosition[]> {
+  const response = await callApi(creds, {
+    method: 'GET',
+    path: '/v5/earn/position',
+    query: { category: 'OnChain' }
+  })
+  return getArray(response.body, 'result.list').map(parseOnChainEarnPosition)
+}
+
+export function parseOnChainEarnPosition (item: unknown): OnChainEarnPosition {
+  // Other amount fields of this row come back as empty strings. An empty or
+  // malformed staked amount must not turn into a zero balance.
+  const rawAmount = getString(item, 'amount')
+  const amount = Number(rawAmount)
+  console.assert(rawAmount !== '' && Number.isFinite(amount), 'Bybit: unexpected On-Chain Earn position amount')
+  return {
+    coin: getString(item, 'coin').toUpperCase(),
+    amount,
+    orderId: getString(item, 'orderId')
+  }
+}
+
 /**
  * Values every non-stable Earn asset in USDT using Bybit's own spot ticker.
  * A missing quote is a hard error: silently treating a held asset as zero
@@ -441,7 +478,7 @@ export async function fetchFlexibleEarnPositions (creds: Credentials): Promise<F
  */
 export async function fetchEarnUsdtPrices (
   creds: Credentials,
-  positions: FlexibleEarnPosition[]
+  positions: Array<{ coin: string }>
 ): Promise<Map<string, number>> {
   // Only the accounting unit itself is exactly 1. Other stablecoins can
   // deviate from their peg, so use Bybit's live market price for them too.
@@ -456,11 +493,11 @@ export async function fetchEarnUsdtPrices (
     })
     const ticker = getArray(response.body, 'result.list')[0]
     if (ticker == null) {
-      throw new TemporaryError(`Bybit: no USDT market price was returned for Flexible Earn asset ${coin}`)
+      throw new TemporaryError(`Bybit: no USDT market price was returned for Earn asset ${coin}`)
     }
     const price = parseAmountString(ticker, 'lastPrice')
     if (price <= 0) {
-      throw new TemporaryError(`Bybit: invalid USDT market price for Flexible Earn asset ${coin}`)
+      throw new TemporaryError(`Bybit: invalid USDT market price for Earn asset ${coin}`)
     }
     prices.set(coin, price)
   }
