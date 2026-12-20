@@ -399,9 +399,11 @@ export async function fetchCardBalances (cardID: string, cardType: string, auth:
     }
   }) as FetchResponse & { body: CardBalanceResponse[] }
 
-  const errorCode = get(response.body, 'ErrorCode') ?? get(response.body, 'Error_Code')
-  if (typeof errorCode === 'string' && /Err_96460/.test(errorCode)) {
-    throw new CardBalanceUnavailableError(`GetPrimaryCardBalance rejected ${cardType}: ${errorCode}`)
+  if (!isArray(response.body)) {
+    const errorCode = get(response.body, 'ErrorCode') ?? get(response.body, 'Error_Code')
+    if (typeof errorCode === 'string' && /Err_96460/.test(errorCode)) {
+      throw new CardBalanceUnavailableError(`GetPrimaryCardBalance rejected ${cardType}: ${errorCode}`)
+    }
   }
   assert(isArray(response.body), 'cant get card balance', listResponseContext(response))
   return response.body

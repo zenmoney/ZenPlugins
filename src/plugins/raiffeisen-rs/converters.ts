@@ -267,7 +267,6 @@ export function isCreditCard (card: Pick<CardListResponse, 'CardCategoryCode' | 
   return card.CreditCardFlag === 1
 }
 
-
 function formatAmount (amount: number): string {
   return amount.toFixed(2)
 }

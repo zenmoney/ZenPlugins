@@ -2,7 +2,7 @@ import { ExtendedTransaction, ScrapeFunc } from '../../types/zenmoney'
 import { fetchAccountTransactions, fetchAllCards, fetchCardBalances, fetchCardTransactions, fetchTransactionsInProgress, CardBalanceUnavailableError } from './fetchApi'
 import { authenticateAndFetchAccounts, parseAuth } from './api'
 import { addDebitCardSyncIds, convertAccounts, convertCardTransactions, convertCreditCard, convertTransactionInProgress, convertTransactions, isCreditCard } from './converters'
-import { Auth, CardBalanceResponse, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
+import { Auth, CreditCard, GetAccountTransactionsResponse, Preferences, RaiffAccount } from './models'
 import { uniqBy } from 'lodash'
 import { adjustTransactions } from '../../common/transactionGroupHandler'
 
@@ -42,7 +42,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   const cards = uniqBy(await fetchAllCards(auth), card => card.CardID)
   const creditCards: CreditCard[] = []
   for (const card of cards) {
-    let balances: CardBalanceResponse[]
+    let balances
     try {
       balances = await fetchCardBalances(card.CardID, card.CardType, auth)
     } catch (e) {
