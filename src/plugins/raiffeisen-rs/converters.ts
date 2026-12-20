@@ -267,9 +267,6 @@ export function isCreditCard (card: Pick<CardListResponse, 'CardCategoryCode' | 
   return card.CreditCardFlag === 1
 }
 
-export function isPrimaryCard (card: Pick<CardListResponse, 'PrimarySupplementary'>): boolean {
-  return card.PrimarySupplementary === 'OSNOVNA'
-}
 
 function formatAmount (amount: number): string {
   return amount.toFixed(2)

@@ -1,7 +1,7 @@
 import fetchMock from 'fetch-mock'
 import { ZPAPIError } from '../../../errors'
 jest.mock('../../../polyfills/webAssembly', () => ({}))
-const { fetchCardBalances } = jest.requireActual<typeof import('../fetchApi')>('../fetchApi')
+const { fetchCardBalances, CardBalanceUnavailableError } = jest.requireActual<typeof import('../fetchApi')>('../fetchApi')
 const url = 'https://rol.raiffeisenbank.rs/Retail/Protected/Services/DataService.svc/GetPrimaryCardBalance'
 
 afterEach(() => { fetchMock.restore(); jest.restoreAllMocks() })
@@ -36,10 +36,9 @@ it('keeps cookies out of the card balance error and preserves the bank error in 
   })
   const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
   const error = await fetchCardBalances('test-card-number', 'VSBR', { cookie: 'test-request-cookie' }).catch((failure: unknown) => failure)
-  expect(error).toBeInstanceOf(Error)
+  expect(error).toBeInstanceOf(CardBalanceUnavailableError)
   expect(error).not.toBeInstanceOf(ZPAPIError)
-  expect(String(error)).toContain('cant get card balance')
-  expect(String(error)).toContain('status: 400')
+  expect(String(error)).toContain('Err_96460')
   const diagnostics = JSON.stringify(debug.mock.calls) + String(error)
   for (const secret of ['test-request-cookie', 'test-response-cookie', 'test-card-number']) {
     expect(diagnostics).not.toContain(secret)

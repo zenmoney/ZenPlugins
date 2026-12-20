@@ -13,6 +13,15 @@ import get from '../../types/get'
 /** Internal control-flow signal: the bank no longer accepts the session cookies. */
 export class SessionExpiredError extends Error {}
 
+/**
+ * Internal control-flow signal: GetPrimaryCardBalance returned Err_96460/1
+ * ("Usluga nije dostupna za izabrani proizvod" — service not available for
+ * this product).  Observed on supplementary business cards (BusinessCardFlag=1)
+ * such as MDBR and DBDR.  Personal supplementary cards (BusinessCardFlag=0,
+ * e.g. VSE) work fine and must NOT be skipped.
+ */
+export class CardBalanceUnavailableError extends Error {}
+
 // A data request without a valid session is answered with HTTP 401 and this message
 // (observed on DataService.svc/GetAllAccountBalance on 2026-12-13).
 const SESSION_REJECTED_MESSAGE = 'Authentication failed.'
@@ -390,6 +399,10 @@ export async function fetchCardBalances (cardID: string, cardType: string, auth:
     }
   }) as FetchResponse & { body: CardBalanceResponse[] }
 
+  const errorCode = get(response.body, 'ErrorCode') ?? get(response.body, 'Error_Code')
+  if (typeof errorCode === 'string' && /Err_96460/.test(errorCode)) {
+    throw new CardBalanceUnavailableError(`GetPrimaryCardBalance rejected ${cardType}: ${errorCode}`)
+  }
   assert(isArray(response.body), 'cant get card balance', listResponseContext(response))
   return response.body
 }
