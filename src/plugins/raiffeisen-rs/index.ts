@@ -47,6 +47,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
       balances = await fetchCardBalances(card.CardID, card.CardType, auth)
     } catch (e) {
       if (e instanceof CardBalanceUnavailableError) {
+        console.debug('skipping card balance unavailable for card type', card.CardType, e.message)
         continue
       }
       throw e

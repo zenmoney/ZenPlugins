@@ -16,9 +16,12 @@ export class SessionExpiredError extends Error {}
 /**
  * Internal control-flow signal: GetPrimaryCardBalance returned Err_96460/1
  * ("Usluga nije dostupna za izabrani proizvod" — service not available for
- * this product).  Observed on supplementary business cards (BusinessCardFlag=1)
- * such as MDBR and DBDR.  Personal supplementary cards (BusinessCardFlag=0,
- * e.g. VSE) work fine and must NOT be skipped.
+ * this product).  Observed on supplementary business cards with
+ * BusinessCardFlag=1 in the GetAllCard response (types MDBR, DBDR).
+ * Personal supplementary cards (BusinessCardFlag=0, e.g. VSE) return 200 and
+ * must NOT be skipped.  BusinessCardFlag is not used here; the error code
+ * drives the decision so it adapts if the bank changes which products reject
+ * the call.
  */
 export class CardBalanceUnavailableError extends Error {}
 
@@ -399,9 +402,9 @@ export async function fetchCardBalances (cardID: string, cardType: string, auth:
     }
   }) as FetchResponse & { body: CardBalanceResponse[] }
 
-  if (!isArray(response.body)) {
+  if (!isArray(response.body) && isPlainObject(response.body)) {
     const errorCode = get(response.body, 'ErrorCode') ?? get(response.body, 'Error_Code')
-    if (typeof errorCode === 'string' && /Err_96460/.test(errorCode)) {
+    if (typeof errorCode === 'string' && errorCode.startsWith('Err_96460/')) {
       throw new CardBalanceUnavailableError(`GetPrimaryCardBalance rejected ${cardType}: ${errorCode}`)
     }
   }
