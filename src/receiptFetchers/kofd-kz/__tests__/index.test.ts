@@ -23,7 +23,7 @@ test.each(['notApplicable', 'notFound', 'pending'] as const)('[model] preserves 
 // A converter failure must reject the operation with the original error.
 test('[model] conversion failures remain errors', async () => {
   const failure = new Error('conversion failed')
-  jest.mocked(fetchReceiptApi).mockResolvedValue({ status: 'found', data: fixture })
+  jest.mocked(fetchReceiptApi).mockResolvedValue({ status: 'found', data: fixture, ticketUrl: args.code.value })
   jest.mocked(convertReceipt).mockImplementation(() => { throw failure })
   await expect(fetchReceipt(args)).rejects.toBe(failure)
 })

@@ -7,5 +7,5 @@ export async function fetchReceipt ({ code }: Parameters<FetchReceipt>[0]): Prom
   if (!isQrCode(code)) return { status: 'notApplicable' }
   const result = await fetchReceiptApi(code.value)
   if (result.status !== 'found') return result
-  return { status: 'found', receipt: convertReceipt(result.data, code.value) }
+  return { status: 'found', receipt: convertReceipt(result.data, result.ticketUrl) }
 }
