@@ -14,8 +14,7 @@ const CARD_NETWORK_LAYOUTS = [
   { prefix: 'Перевод средств через чужое устройство Money transfer not on us ', kind: 'cardTransferIn', comment: 'Перевод средств через чужое устройство' }
 ] as const
 const CARD_NETWORK_BODY = /^(.+?), (\d{2}\.\d{2}\.\d{2}) (\d{2}:\d{2}:\d{2}) (\d{6})(.*)$/
-// Statements of 2025 omit the confirmation, later ones repeat the code; the cell may clip it
-const AUTHORIZATION_TAIL = /^(?: Код(?: авторизации:(\d{6})?)?)?$/
+const AUTHORIZATION_TAIL = /^ Код авторизации:(\d{6})(?: TransactionId: \d+)?$/
 const TRANSACTION_ID_TAIL = /^ TransactionId ?: ?(\d+)$/
 // Incoming transfers through the OSON service, two layouts
 const TRANSFER_WITH_OPERATION_ID = /^(Перевод через \S+)\. ID операции: (\S+)\. Отправитель:(.*)$/
@@ -327,6 +326,14 @@ function classifyRow (row: StatementRow): RowOperation {
   throw new Error(`Unsupported IBT statement operation: ${operationLabel(description)} (${row.operationDate} ${row.operationTime})`)
 }
 
+export function parseAuthorizationConfirmation (tail: string): string | null {
+  // Older statements omit the confirmation. The PDF may also clip it before the code.
+  if (tail === '' || tail === ' Код' || tail === ' Код авторизации:') return null
+  const confirmation = tail.match(AUTHORIZATION_TAIL)
+  assert(confirmation != null, 'Unexpected IBT card operation authorization', { tail })
+  return confirmation[1]
+}
+
 // Refunds and incoming card transfers have their own transaction ID. Other card operations are
 // identified by their authorization; a withdrawal fee shares it with the withdrawal.
 function cardOperationId (kind: CardNetworkKind, tail: string, row: StatementRow): string {
@@ -335,8 +342,8 @@ function cardOperationId (kind: CardNetworkKind, tail: string, row: StatementRow
     assert(transactionId != null, 'Unexpected IBT card operation transaction ID', { tail })
     return transactionId[1]
   }
-  const confirmation = tail.match(AUTHORIZATION_TAIL)
-  assert(confirmation != null && (confirmation[1] === undefined || confirmation[1] === row.authCode), 'Unexpected IBT card operation authorization', { tail })
+  const confirmation = parseAuthorizationConfirmation(tail)
+  assert(confirmation === null || confirmation === row.authCode, 'IBT authorization confirmation does not match the row')
   const id = authorizationId(row)
   return kind === 'cashWithdrawalFee' ? `${id} fee` : id
 }

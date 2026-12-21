@@ -1,6 +1,12 @@
 import { AccountOrCard, AccountType } from '../../../../../types/zenmoney'
-import { convertTransactions } from '../../../converters'
+import { convertTransactions, parseAuthorizationConfirmation } from '../../../converters'
 import { ParsedStatement } from '../../../models'
+
+// mail_inbound 279687, ibt-tj 2. Only the complete description suffix was
+// recorded, with no row or statement, so check the confirmation field alone.
+it('reads the repeated authorization code before a separate transaction ID', () => {
+  expect(parseAuthorizationConfirmation(' Код авторизации:825108 TransactionId: 39903275666')).toBe('825108')
+})
 
 // Source rows: IBT24 USD payment account statement 03.11.2026–04.12.2026
 // (__tests__/fixtures/statement-usd-2026-11.txt), as parsed by parser-pdf; anonymized.

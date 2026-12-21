@@ -37,9 +37,16 @@ const TABLE_HEADER_LINES = new Set([
 const FOOTER_LINES = 3
 
 export function parseStatement (text: string): ParsedStatement[] {
-  const lines = text.split('\n').map(line => line.trim())
+  const lines = text.replace(/РАСШИФРОВКА\s+ОПЕРАЦИЙ\s*:/g, TABLE_START).split('\n').map(line => line.trim())
   const tableStart = lines.indexOf(TABLE_START)
-  assert(tableStart >= 0 && !lines.includes(TABLE_START, tableStart + 1), 'Unexpected IBT statement table marker count')
+  if (tableStart < 0 || lines.includes(TABLE_START, tableStart + 1)) {
+    assert(false, 'Unexpected IBT statement table marker count', {
+      count: lines.filter(line => line === TABLE_START).length,
+      hasTitle: lines.includes(STATEMENT_TITLE),
+      hasOrigin: lines.includes(GENERATED_IN_APP),
+      hasSummary: lines.some(line => SUMMARY_LINE.test(line))
+    })
+  }
 
   const header = lines.slice(0, tableStart)
   assert(header.includes(STATEMENT_TITLE), 'Unsupported IBT document: payment account statement title is missing')
