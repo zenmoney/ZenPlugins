@@ -109,13 +109,15 @@ export function convertTransaction (apiTransaction, account, source = null) {
       movements: [getMovement(apiTransaction, account)],
       merchant: null,
       comment: null,
-      hold: false
+      hold: apiTransaction.hold ?? false
     }
 
     if (source) {
       transaction._statusbank = {
         source,
-        dedupKey: getLinkedAccountDedupKey(apiTransaction, account, source)
+        dedupKey: getLinkedAccountDedupKey(apiTransaction, account, source),
+        reflectedDate: apiTransaction.reflectedDate,
+        dateOnly: !apiTransaction.date.includes(' ') || apiTransaction.date.endsWith(' 00:00:00')
       }
     }
 
@@ -157,28 +159,37 @@ export function deduplicateTransactions (transactions, accounts) {
     }
   }
 
-  const cardCounts = new Map()
+  const cardTimes = new Map()
   for (const transaction of result) {
     const metadata = transaction._statusbank
     if (![TransactionSource.cardStatement, TransactionSource.latestOperations].includes(metadata?.source) || !metadata?.dedupKey) {
       continue
     }
-    cardCounts.set(
-      metadata.dedupKey,
-      (cardCounts.get(metadata.dedupKey) || 0) + 1
-    )
+    const times = cardTimes.get(metadata.dedupKey) || []
+    times.push(transaction.date.getTime())
+    cardTimes.set(metadata.dedupKey, times)
   }
 
   const deduplicated = []
   for (const transaction of result) {
     const metadata = transaction._statusbank
-    const cardCount = metadata?.dedupKey
-      ? cardCounts.get(metadata.dedupKey) || 0
-      : 0
-    if (metadata?.source === TransactionSource.cardAccountStatement && cardCount > 0) {
-      cardCounts.set(metadata.dedupKey, cardCount - 1)
-      duplicateCount++
-      continue
+    const times = cardTimes.get(metadata?.dedupKey)
+    if (metadata?.source === TransactionSource.cardAccountStatement && times?.length) {
+      // The registry can report midnight instead of the purchase time. ERIP reports
+      // the actual credit time (a few seconds earlier) in the posting column.
+      const time = transaction.date.getTime()
+      let index = times.indexOf(time)
+      if (metadata.dedupKey.startsWith('erip|')) {
+        const posted = getDate(metadata.reflectedDate).getTime()
+        index = times.findIndex(t => t >= posted && t - posted < 60000)
+      } else if (metadata.dateOnly) {
+        index = 0
+      }
+      if (index >= 0) {
+        times.splice(index, 1)
+        duplicateCount++
+        continue
+      }
     }
     const cleanedTransaction = { ...transaction }
     delete cleanedTransaction._statusbank
@@ -221,20 +232,21 @@ function getTransactionRichness (transaction) {
 
 function getLinkedAccountDedupKey (apiTransaction, account, source) {
   const isCardSource = [TransactionSource.cardStatement, TransactionSource.latestOperations].includes(source)
-  const isCardAccountRow = source === TransactionSource.cardAccountStatement &&
-    /^(Списание|Зачисление) согласно реестру карт-чеков №/.test(apiTransaction.description || '')
-  if (!isCardSource && !isCardAccountRow) {
+  const isRegister = source === TransactionSource.cardAccountStatement
+  const isCardRegister = isRegister && /^(Списание|Зачисление) согласно реестру карт-чеков №/.test(apiTransaction.description)
+  const isEripRegister = isRegister && apiTransaction.reflectedDate && /^Зачисление согласно реестру ЕРИП - онлайн от /.test(apiTransaction.description)
+  const isEripCredit = source === TransactionSource.latestOperations && apiTransaction.type === 'ZACHISLENIE NA SCHET' &&
+    apiTransaction.place?.endsWith(', EPOS, STATUSBANK ABS')
+  if (!isCardSource && !isCardRegister && !isEripRegister) {
     return null
   }
-  if (typeof apiTransaction.amount !== 'number' || !apiTransaction.currency) {
+  const useOriginal = isEripCredit && apiTransaction.amount == null && apiTransaction.currencyReal === account.instrument
+  const amount = useOriginal ? apiTransaction.amountReal : apiTransaction.amount
+  const currency = useOriginal ? apiTransaction.currencyReal : apiTransaction.currency
+  if (typeof amount !== 'number' || !currency) {
     return null
   }
-  return [
-    account.id,
-    getDate(apiTransaction.date).toISOString(),
-    apiTransaction.amount,
-    apiTransaction.currency
-  ].join('|')
+  return [isEripCredit || isEripRegister ? 'erip' : 'card', account.id, apiTransaction.date.split(' ')[0], amount, currency].join('|')
 }
 
 function getMovement (apiTransaction, account) {

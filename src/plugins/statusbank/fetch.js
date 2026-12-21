@@ -52,6 +52,31 @@ async function fetchRetrying (url, options) {
   }
 }
 
+function sanitizeBody (body) {
+  if (typeof body !== 'string') return undefined
+  return body
+    .replace(/(\bSID\s*=\s*["'])[^"']*/gi, '$1***')
+    .replace(/(<SID>)[^<]*/gi, '$1***')
+    .replace(/(<Login\b[^>]*>[\s\S]*?<Action\b[^>]*?\bId=["'])[^"']*/gi, '$1***')
+    .replace(/(<URL>)[^<]*/gi, '$1***')
+    .replace(/<p>[^<]+<\/p>(?=\s*<p>Паспорт)/gi, '<p>***</p>')
+    .replace(/<p>(Клиент:|Паспорт|Адрес регистрации:)[^<]*<\/p>/gi, '<p>$1 ***</p>')
+}
+
 export async function fetchRateLimitedWithRetry (url, options = {}) {
-  return await fetchRetrying(url, options)
+  const hideStatementUrl = options.method !== 'POST'
+  return await fetchRetrying(url, {
+    ...options,
+    sanitizeRequestLog: {
+      url: hideStatementUrl,
+      headers: { cookie: true },
+      body: sanitizeBody,
+      ...options.sanitizeRequestLog
+    },
+    sanitizeResponseLog: {
+      url: hideStatementUrl,
+      headers: { 'set-cookie': true },
+      body: sanitizeBody
+    }
+  })
 }

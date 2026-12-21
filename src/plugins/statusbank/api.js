@@ -84,11 +84,11 @@ export async function login (login, password) {
     '   <Subsystem>ClientAuth</Subsystem>\r\n' +
     '   <TerminalId>stbank.ibank</TerminalId>\r\n' +
     '</BS_Request>\r\n', { sanitizeRequestLog: { body: true } }, response => true, message => new InvalidPreferencesError('Неверный логин или пароль'))
-  if (res.BS_Response.Login && res.BS_Response.Login.SID) {
-    return res.BS_Response.Login.SID
-  }
-
-  return null
+  const result = res.BS_Response?.Login
+  // The bank can issue a SID before the user has acknowledged a message.
+  console.assert(result?.Action?.Type !== 'ClientMSG', 'Statusbank login requires a client message acknowledgement')
+  console.assert(!result?.Action && typeof result?.SID === 'string' && result.SID.length > 0, 'Incomplete Statusbank login')
+  return result.SID
 }
 
 export async function fetchAccounts (sid) {
@@ -167,7 +167,9 @@ async function fetchProducts (sid, productType) {
     '   <TerminalId>stbank.ibank</TerminalId>\r\n' +
     '</BS_Request>\r\n', {}, response => true, message => new InvalidPreferencesError('bad request'), true)
   const response = await xml2js.parseStringPromise(rawResponse, { mergeAttrs: true })
-  return response?.BS_Response?.GetProducts?.[0]?.Product || []
+  const result = response?.BS_Response
+  console.assert(!result?.Error && result?.GetProducts?.length === 1, 'Unexpected Statusbank product response', { productType })
+  return result.GetProducts[0].Product || []
 }
 
 async function fetchProductTypes (sid) {
@@ -181,7 +183,9 @@ async function fetchProductTypes (sid) {
     '   <TerminalId>stbank.ibank</TerminalId>\r\n' +
     '</BS_Request>\r\n', {}, response => true, message => new InvalidPreferencesError('bad request'), true)
   const response = await xml2js.parseStringPromise(rawResponse, { mergeAttrs: true })
-  return response?.BS_Response?.GetProductTypes?.[0]?.ProductType || []
+  const result = response?.BS_Response
+  console.assert(!result?.Error && result?.GetProductTypes?.length === 1, 'Unexpected Statusbank product response')
+  return result.GetProductTypes[0].ProductType || []
 }
 
 function buildLinkedCardByAccountId (products) {
@@ -315,6 +319,12 @@ export function parseAccountTransactions (htmls) {
   return transactions
 }
 
+function parseStatementAmount (text) {
+  const value = text.trim()
+  console.assert(/^[+-]?\d+(?:\s\d{3})*(?:[.,]\d+)?$/.test(value), 'Invalid Statusbank statement amount')
+  return Number(value.replace(/\s/g, '').replace(',', '.'))
+}
+
 export function parseFullTransactionsHtml (html) {
   const $ = cheerio.load(html)
   const tdObjects = $('div[class="head"]').toArray()
@@ -356,12 +366,15 @@ export function parseFullTransactionsHtml (html) {
             case 2:
               data[i].type = td.children[0].data
               break
-            case 5:
-              data[i].amountReal = parseFloat(td.children[0].data.split(' ')[0].replace(/,/g, '.'))
-              data[i].currencyReal = td.children[0].data.split(' ')[1]
+            case 5: {
+              const original = td.children[0].data.trim().match(/^(.+)\s+([A-Z]{3})$/)
+              console.assert(original !== null, 'Invalid Statusbank statement amount and currency')
+              data[i].amountReal = parseStatementAmount(original[1])
+              data[i].currencyReal = original[2]
               break
+            }
             case 4:
-              data[i].amount = parseFloat(td.children[0].data.replace(/,/g, '.'))
+              data[i].amount = parseStatementAmount(td.children[0].data)
               break
             case 3:
               data[i].currency = td.children[0].data
@@ -503,17 +516,18 @@ export function parseLatestOperationsHtml (html) {
   }
   const card = info.children[2].data.split(' ')[2]
   const data = []
+  const internetPayments = new Map()
   const arrTrans = $('table.section_1').toArray()[0].children.filter((tableRow) => { return tableRow.name === 'tbody' })
   for (const arrTran of arrTrans) {
     const row = arrTran.children[0]
     const arrTranChildrens = row.children
     if (arrTranChildrens.length >= 7) { // Значит это операция, а не просто форматирование
       const child = $(row).find('td').toArray()
-      if ($(child[1]).text().trim()) {
-        continue
-      }
+      const cancellation = $(child[1]).text().trim()
       const date = $(child[0]).text().trim()
       const type = $(child[2]).text().trim()
+      const isAuthorization = type === 'BLOKIROVKA V INTERNET'
+      if (cancellation && !(isAuthorization && cancellation === 'да')) continue
       const amountText = $(child[3]).text().trim()
       const amountRealMatch = amountText.match(/^([-\d\s,]+)\s([A-Z]+)$/)
       if (!amountRealMatch) {
@@ -523,7 +537,7 @@ export function parseLatestOperationsHtml (html) {
         }
         throw new Error(`unexpected receipt amount: ${amountText}`)
       }
-      const amountReal = Number(parseFloat(amountRealMatch[1].replace(/\s/g, '').replace(/,/g, '.')))
+      const amountReal = parseStatementAmount(amountRealMatch[1])
       const currencyReal = amountRealMatch[2]
       const place = $(child[6]).text().trim()
       const authCode = $(child[4]).text().trim() || null
@@ -543,11 +557,34 @@ export function parseLatestOperationsHtml (html) {
         authCode,
         mcc: null
       }
-      data.push(dataTran)
+      if (isAuthorization) dataTran.hold = true
+      const reference = $(child[5]).text().trim()
+      if ((isAuthorization || type === 'RASCHET V INTERNET') && reference && authCode) {
+        const key = [reference, authCode, amountReal, currencyReal, place].join('|')
+        const group = internetPayments.get(key) || []
+        group.push({ row: dataTran, cancelled: Boolean(cancellation) })
+        internetPayments.set(key, group)
+      }
+      if (!cancellation) data.push(dataTran)
     }
   }
 
-  return data
+  // The RRN links the authorization to its settlement or cancellation even when
+  // timestamps differ. A second attempt at the same merchant has its own RRN.
+  const excluded = new Set()
+  for (const group of internetPayments.values()) {
+    if (group.length !== 2) continue
+    const authorization = group.find(item => item.row.hold && !item.cancelled)
+    const resolution = group.find(item => item.cancelled || item.row.type === 'RASCHET V INTERNET')
+    if (!authorization || !resolution) continue
+    if (resolution.cancelled) {
+      excluded.add(authorization.row)
+    } else {
+      authorization.row.hold = false
+      excluded.add(resolution.row)
+    }
+  }
+  return data.filter(row => !excluded.has(row))
 }
 
 function getLatestTransactionKey (transaction) {
