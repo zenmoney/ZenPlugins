@@ -2,6 +2,7 @@ import get from '../../../types/get'
 import fetchMock from 'fetch-mock'
 import { fetchReceipt } from '../index'
 import { convertReceipt } from '../converters'
+import { manifest } from '../ZenmoneyManifest'
 import page from './convertReceipt-01.html'
 import invoice from './convertReceipt-02.html'
 
@@ -25,4 +26,16 @@ test('[model] original frame-loading failure propagates', async () => {
   fetchMock.get(code, { body: page })
   fetchMock.get(target, { throws: failure })
   await expect(fetchReceipt(args)).rejects.toBe(failure)
+})
+
+// receipts.csv.gz, e-invoicing.gr, 2026-12-21. Keep the public frame only for routing.
+// The model network failure must occur at the same-origin invoice URL.
+test('[model] loads the PEPPOL query link and requests its invoice frame', async () => {
+  const value = 'https://e-invoicing.gr/edocuments/ViewInvoice?contentType=PEPPOL&id=B804D3F965946D180E3D7B980911C8B7E2CFF071&source=A'
+  const matcher = manifest.capabilities.fetchReceipt?.matcher
+  const failure = new Error('Offline')
+  fetchMock.getOnce(value, { body: '<iframe src="/api/GetInvoice?contentType=PEPPOL&amp;id=B804D3F965946D180E3D7B980911C8B7E2CFF071&amp;source=A&amp;isPreview=True"></iframe>' })
+  fetchMock.getOnce('https://e-invoicing.gr/api/GetInvoice?contentType=PEPPOL&id=B804D3F965946D180E3D7B980911C8B7E2CFF071&source=A&isPreview=True', { throws: failure })
+  await expect(fetchReceipt({ ...args, code: { format: 'qr', value } })).rejects.toBe(failure)
+  expect(matcher instanceof RegExp && matcher.test(value)).toBe(true)
 })

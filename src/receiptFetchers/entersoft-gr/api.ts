@@ -1,8 +1,9 @@
+import { invoiceUrl } from './code'
 import { load } from 'cheerio'
 import { fetchPage } from './fetchApi'
 
 export async function fetchReceipt (code: string): Promise<{ status: 'found', data: unknown } | { status: 'notApplicable' }> {
-  if (!/^https:\/\/e-invoicing\.gr\/edocuments\/ViewInvoice\/-?\d+\/[A-Za-z0-9_-]+$/.test(code)) return { status: 'notApplicable' }
+  if (!invoiceUrl.test(code)) return { status: 'notApplicable' }
   const page = await fetchPage(code)
   const $ = load(page)
   const iframe = $('iframe')
