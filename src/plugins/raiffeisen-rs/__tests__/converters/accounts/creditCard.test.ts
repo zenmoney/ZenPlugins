@@ -1,5 +1,5 @@
 import { AccountType } from '../../../../../types/zenmoney'
-import { convertCreditCard, isCreditCard, isPrimaryCard } from '../../../converters'
+import { convertCreditCard, isCreditCard } from '../../../converters'
 
 // Card-list fields used to route VISA DEBIT PREMIUM in reports 250146 and 251632, build 54.
 it('leaves a debit card in the current-account flow even when its category is CREDIT', () => {
@@ -250,16 +250,5 @@ describe('convertCreditCard', () => {
         ProductCodeCore: '490'
       }
     })
-  })
-})
-
-// Supplementary cards (DODATNA) cause Err_96460/1 on GetPrimaryCardBalance and must be skipped.
-describe('isPrimaryCard', () => {
-  it('returns false for a supplementary card (DODATNA)', () => {
-    expect(isPrimaryCard({ PrimarySupplementary: 'DODATNA' })).toBe(false)
-  })
-
-  it('returns true for a primary card (OSNOVNA)', () => {
-    expect(isPrimaryCard({ PrimarySupplementary: 'OSNOVNA' })).toBe(true)
   })
 })
