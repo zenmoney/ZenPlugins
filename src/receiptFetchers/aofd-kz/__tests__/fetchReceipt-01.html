@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <title>ОФД </title>
+    <link rel="stylesheet" href="/css/green.css?6091332">
+<link rel='shortcut icon' href='/images/faviconttc.ico' type='image/x-icon'>
+
+    <link rel="stylesheet" href="/css/datepicker.min.css"/>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <script src="/js/jquery.min.js"></script>
+    <script src="/js/inputmask.min.js"></script>
+
+      <script src="https://www.google.com/recaptcha/enterprise.js" async defer></script>
+
+  </head>
+  <body id="green_body">
+    <div class="green_content">
+<div class="absolute-bottom">
+  <a href="https://amian1.kz/" target="_blank">
+    <img src="/images/banners/amian.png" alt="amian" />
+  </a>
+  <a
+    href="#amian_banner"
+    class="clickable-text"
+    data-toggle="modal"
+    style="color: #10083f !important"
+  >
+    <div>Участвуйте в розыгрыше,</div>
+    <div>выигрывайте призы</div>
+  </a>
+</div>
+
+<div class="modal fade" id="amian_banner" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <a href="https://amian1.kz/" target="_blank">
+        <img
+          src="/images/banners/amian-color.png"
+          alt="amian"
+          class="logo-image"
+        />
+      </a>
+      <div>
+        Устанавливайте приложение Amian - сохраняйте чеки в электронном виде и
+        участвуйте в розыгрыше ценных призов
+      </div>
+
+      <div class="qr-section">
+        <div class="qr-border">
+          <img
+            src="/images/banners/amian-qr.png"
+            alt="amian-qr"
+            class="qr-image"
+          />
+        </div>
+        <div class="qr-text">Чтобы узнать подробнее, сканируйте QR-код</div>
+      </div>
+
+      <div>
+        Подписывайтесь на наш Instagram, чтобы <br />
+        не пропустить новые розыгрыши
+      </div>
+      <a
+        href="https://www.instagram.com/amianapp"
+        target="_blank"
+        style="color: #1b1c17 !important"
+      >
+        <div class="instagram-link">
+          <img
+            src="/images/banners/instagram.png"
+            alt=""
+            class="instagram-image"
+          />
+          amianapp
+        </div>
+      </a>
+      <a
+        href="#amian_banner"
+        class="close-button"
+        data-toggle="modal"
+        style="text-decoration: none !important"
+      >
+        Закрыть
+      </a>
+    </div>
+  </div>
+</div>
+
+<style>
+  .absolute-bottom {
+    position: absolute;
+    bottom: 32px;
+    left: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: #10083f;
+  }
+
+  .clickable-text {
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .modal-content {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 360px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 500;
+    gap: 16px;
+  }
+
+  .logo-image {
+    max-width: 120px;
+  }
+
+  .qr-section {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .qr-border {
+    border: 1px solid #e0e0e0;
+    border-radius: 16px;
+    padding: 8px;
+  }
+
+  .qr-image {
+    max-width: 150px;
+  }
+
+  .qr-text {
+    color: #303135;
+    font-size: 14px;
+    text-align: left;
+    line-height: 1.2;
+  }
+
+  .instagram-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: underline;
+  }
+
+  .instagram-link a {
+    text-decoration: none !important;
+    color: white !important;
+  }
+
+  .instagram-image {
+    max-width: 120px;
+  }
+
+  .close-button {
+    cursor: pointer;
+    background-color: #79747e;
+    width: 100%;
+    padding: 16px 0;
+    color: white !important;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+
+  .close-button a {
+    text-decoration: none !important;
+    color: white !important;
+  }
+</style>
+
+      <div class="green-alert">
+        <p class="alert alert-info" role="alert"></p>
+        <p class="alert alert-danger" role="alert"></p>
+      </div>
+      <div>
+        <main role="main" id="green_main" class="check_show_container">
+          <div class="logo_container">
+            <a target="_self"><img src="/images/logo_aofd.svg" class="logo" alt="ecf"></a>
+          </div>
+<div class="ready_ticket" id="ticket_captcha_container" style="width: 100%; max-width: 100%;">
+  <h1 style='text-align: center;'>Подтвердите, что вы не робот</h1>
+  <p style='text-align: center;'>Пройдите проверку, чтобы увидеть чек.</p>
+
+    <div class="form-group mt-4" style="margin: 0 auto; max-width: 304px;">
+      <div
+        class="g-recaptcha"
+        data-sitekey="6Le9uSQqAAAAAOeZHdnw6MN1oUautPFjlH-395DQ"
+        data-callback="ticketCaptchaVerified"
+        data-error-callback="ticketCaptchaError"
+        data-action="submit"
+      ></div>
+    </div>
+
+  <div class="form-group mt-4" style="display: none;">
+    <button class="btn btn-primary" id="show_ticket_btn" type="button">
+Показать чек
+    </button>
+  </div>
+
+  <div class="alert alert-danger" id="ticket_captcha_error" style="display: none;"></div>
+</div>
+
+<div id="ticket_container" style="width: 100%;"></div>
+
+<script>
+  (function () {
+    var request = {
+      path: "/t",
+      method: "GET",
+      params: {"t":"20240822T120452","s":"1200.0","i":"588951512449","f":"010103727194"}
+    };
+    var button = document.getElementById("show_ticket_btn");
+    var errorEl = document.getElementById("ticket_captcha_error");
+    var container = document.getElementById("ticket_container");
+    var captchaContainer = document.getElementById("ticket_captcha_container");
+
+    function showError(msg) {
+      errorEl.textContent = msg;
+      errorEl.style.display = "block";
+    }
+
+    function resetCaptcha() {
+      if (window.grecaptcha && grecaptcha.enterprise) {
+        grecaptcha.enterprise.reset();
+      }
+    }
+
+    var fallbackUsed = false;
+
+    function fetchTicket(params) {
+      var method = (request.method || "GET").toUpperCase();
+      var options = { headers: { "X-Requested-With": "XMLHttpRequest" } };
+
+      if (method === "POST") {
+        options.method = "POST";
+        options.headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+        options.body = new URLSearchParams(params).toString();
+        return fetch(request.path, options);
+      }
+
+      var query = new URLSearchParams(params).toString();
+      var url = request.path + (query ? "?" + query : "");
+      return fetch(url, options);
+    }
+
+    function requestTicket(token, skipCaptcha) {
+      if (fallbackUsed) {
+        return;
+      }
+
+      if (skipCaptcha) {
+        fallbackUsed = true;
+      }
+
+      var params = Object.assign({}, request.params, { fragment: "1" });
+
+      if (skipCaptcha) {
+        params.captcha_skip = "1";
+      } else {
+        params.captcha_token = token;
+      }
+
+      fetchTicket(params)
+        .then(function (resp) {
+          if (!resp.ok) {
+            return resp
+              .json()
+              .then(function (data) {
+                throw new Error(data.error || "Ошибка при получении чека");
+              })
+              .catch(function () {
+                throw new Error("Ошибка при получении чека");
+              });
+          }
+          return resp.text();
+        })
+        .then(function (html) {
+          container.innerHTML = html;
+          captchaContainer.style.display = "none";
+          errorEl.style.display = "none";
+        })
+        .catch(function (err) {
+          showError(err.message || "Ошибка при получении чека");
+          resetCaptcha();
+        });
+    }
+
+    window.ticketCaptchaVerified = function (token) {
+      if (!token) {
+        showError("Подтвердите капчу");
+        return;
+      }
+
+      requestTicket(token, false);
+    };
+
+    window.ticketCaptchaError = function () {
+      requestTicket(null, true);
+    };
+
+    if (button) {
+      button.addEventListener("click", function () {
+        if (!window.grecaptcha || !grecaptcha.enterprise) {
+          requestTicket(null, true);
+          return;
+        }
+
+        var token = grecaptcha.enterprise.getResponse();
+        if (!token) {
+          showError("Подтвердите капчу");
+          return;
+        }
+
+        requestTicket(token, false);
+      });
+    }
+  })();
+</script>
+
+        </main>
+      </div>
+      <div>
+        <div class="copyright">
+          ©2018 — 2026, Pulsar. Все права защищены.
+        </div>
+      </body>
+      <script>
+        if(window.location.pathname == "/login") {
+          document.body.style = "overflow-y: hidden;"
+        }
+      </script>
+      <!-- ЧАТ  -->
+      <script async src="https://lib.usedesk.ru/secure.usedesk.ru/widget_167679_53301.js"></script>
+      <!-- ЧАТ  -->
+      <script src="/js/app.js?rand"></script>
+      <script src="/js/green.js?rand"></script>
+      <script src="/js/ncalayer.js?rand"></script>
+      <script src="/js/process-ncalayer-calls.js?rand"></script>
+    </html>
