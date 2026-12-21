@@ -1,6 +1,6 @@
 import { JSDOM } from 'jsdom'
 import type { WebViewNavigationPolicy } from '../../../common/webView'
-import { TemporaryError } from '../../../errors'
+import { TemporaryError, UserInteractionError } from '../../../errors'
 import get from '../../../types/get'
 import { convertReceipt } from '../converters'
 import { fetchReceipt } from '../index'
@@ -20,17 +20,22 @@ beforeEach(() => {
 })
 afterEach(() => { jest.restoreAllMocks() })
 
-test('[model] without a transaction date the provider makes no lookup', async () => {
-  await expect(fetchReceipt({ ...args, transactionDate: undefined })).resolves.toEqual({ status: 'notApplicable' })
+// Invalid supplied dates must not cause a lookup for another calendar day.
+test('[model] declines an invalid transaction date without opening the form', async () => {
+  await expect(fetchReceipt({ ...args, transactionDate: '2026-02-29' })).resolves.toEqual({ status: 'notApplicable' })
   expect(constructWebView).not.toHaveBeenCalled()
 })
 
-test('[model] a foreground-only provider declines background lookup without opening the form', async () => {
-  await expect(fetchReceipt({ ...args, isInBackground: true })).resolves.toEqual({ status: 'notApplicable' })
+// A supported QR requires the buyer form, even when the host already knows the date.
+test('[model] requests foreground interaction without opening the form in the background', async () => {
+  await expect(fetchReceipt({ ...args, isInBackground: true })).rejects.toBeInstanceOf(UserInteractionError)
   expect(constructWebView).not.toHaveBeenCalled()
 })
 
+// mail_inbound 278806, mns-by 5: foreground scan without a transaction date.
+// Model the user choosing the recorded receipt's day before the first request.
 test.each([
+  { outcome: 'chooseDate', scenario: '[model] lets the buyer select a missing date before submitting the form once' },
   { outcome: 'accepted', scenario: 'returns the receipt with the view hidden when automatic verification succeeds' },
   { outcome: 'denied', scenario: 'opens a fresh usable form after automatic verification is rejected' },
   { outcome: 'failed', scenario: 'shows the form when the automatic request fails' },
@@ -39,7 +44,8 @@ test.each([
   { outcome: 'manualDenied', scenario: 'closes the form and asks to retry later when manual verification is also rejected' }
 ])('$scenario', async ({ outcome }) => {
   const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
-  const needsInteraction = outcome !== 'accepted' && outcome !== 'authRequired'
+  const chooseDate = outcome === 'chooseDate'
+  const needsRetry = !chooseDate && outcome !== 'accepted' && outcome !== 'authRequired'
   const url = 'https://ch.info-center.by/'
   const documents: JSDOM[] = []
   let initScript: string
@@ -51,7 +57,7 @@ test.each([
     data: { status: 'error', errors: { global: 'Автоматическая активность заблокирована капчей.' }, code: 403 },
     errors: []
   }
-  if (needsInteraction && outcome !== 'failed') runComponentAction.mockResolvedValueOnce(captchaRejection)
+  if (needsRetry && outcome !== 'failed') runComponentAction.mockResolvedValueOnce(captchaRejection)
   if (outcome === 'failed') runComponentAction.mockRejectedValueOnce(new Error('Request failed'))
   if (outcome === 'authRequired') runComponentAction.mockRejectedValueOnce({ errors: [{ code: 'REQUIRE_AUTH' }] })
   // The provider's buyer form handles SPAM_FLOOD as another rejected Bitrix action.
@@ -60,7 +66,8 @@ test.each([
   const load = async (): Promise<void> => {
     const dom = new JSDOM(`
       <div class="wrapper"><header></header><main><form id="scan-tab-uid">
-      <input name="receiptId"><input name="date"><button type="button" data-check-receipt-btn>Проверить чек</button></form></main><footer></footer></div>
+      <div><div><input name="receiptId"></div><div><input name="date"></div></div>
+      <button type="button" data-check-receipt-btn>Проверить чек</button></form></main><footer></footer></div>
       <div id="cookieBanner"><button id="saveCookieSettings">Отклонить все</button></div>
     `, { url, runScripts: 'outside-only' })
     documents.push(dom)
@@ -69,7 +76,10 @@ test.each([
     const dateInput = window.document.querySelector<HTMLInputElement>('input[name="date"]')
     const uidInput = window.document.querySelector<HTMLInputElement>('input[name="receiptId"]')
     assert(dateInput !== null && uidInput !== null)
-    Reflect.set(dateInput, '_flatpickr', { setDate: (value: string) => { dateInput.value = value } })
+    Reflect.set(dateInput, '_flatpickr', {
+      setDate: (value: string) => { dateInput.value = value },
+      clear: () => { dateInput.value = '' }
+    })
     const ajax = { runComponentAction }
     const submit = window.document.querySelector<HTMLButtonElement>('[data-check-receipt-btn]')
     assert(submit !== null)
@@ -90,7 +100,7 @@ test.each([
     rejectCookies?.addEventListener('click', saveCookieChoice)
     window.eval(initScript)
     await initialized
-    expect(dateInput.value).toBe(date)
+    expect(dateInput.value).toBe(chooseDate ? '' : date)
     expect(uidInput.value).toBe(uid)
     const cookieBanner = window.document.getElementById('cookieBanner')
     assert(cookieBanner !== null && rejectCookies !== null)
@@ -119,6 +129,18 @@ test.each([
     }),
     url: jest.fn(async () => url),
     show: jest.fn(async () => {
+      if (chooseDate) {
+        expect(runComponentAction).not.toHaveBeenCalled()
+        expect(documents).toHaveLength(1)
+        const { window } = documents[0]
+        const input = window.document.querySelector<HTMLInputElement>('input[name="date"]')
+        assert(input?.parentElement != null)
+        expect(window.getComputedStyle(input.parentElement).display).not.toBe('none')
+        input.value = date
+        window.document.querySelector<HTMLButtonElement>('[data-check-receipt-btn]')?.click()
+        expect(runComponentAction).toHaveBeenCalledWith('info-center:receipt.check', 'checkReceipt', { data: { date, ui: uid } })
+        return
+      }
       expect(runComponentAction).toHaveBeenCalledTimes(1)
       expect(documents).toHaveLength(2)
       documents[1].window.document.querySelector<HTMLButtonElement>('[data-check-receipt-btn]')?.click()
@@ -135,7 +157,7 @@ test.each([
   }
   constructWebView.mockReturnValue(page)
   try {
-    const result = fetchReceipt(args)
+    const result = fetchReceipt(chooseDate ? { ...args, transactionDate: undefined } : args)
     if (outcome === 'authRequired' || outcome === 'spamFlood' || outcome === 'manualDenied') {
       const message = outcome === 'manualDenied'
         ? 'Не удалось проверить чек. Попробуйте позже.'
@@ -145,8 +167,8 @@ test.each([
     } else {
       await expect(result).resolves.toEqual({ status: 'found', receipt: convertReceipt(get(receipt, 'data.message')) })
     }
-    expect(page.show).toHaveBeenCalledTimes(needsInteraction ? 1 : 0)
-    expect(runComponentAction).toHaveBeenCalledTimes(needsInteraction ? 2 : 1)
+    expect(page.show).toHaveBeenCalledTimes(chooseDate || needsRetry ? 1 : 0)
+    expect(runComponentAction).toHaveBeenCalledTimes(needsRetry ? 2 : 1)
     expect(page.close).toHaveBeenCalledTimes(1)
     // Only the shared WebView logger emits requests, including on manual retries.
     expect(debug).toHaveBeenCalledTimes(documents.length)

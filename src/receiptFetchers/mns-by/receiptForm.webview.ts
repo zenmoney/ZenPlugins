@@ -1,7 +1,7 @@
 interface FormInput {
   origin: string
   uid: string
-  date: string
+  date: string | null
   bridge: string
 }
 
@@ -12,7 +12,9 @@ interface ComponentOptions {
 function prepareReceiptForm ({ uid, date }: FormInput, report: (result: unknown) => Promise<unknown>): void {
   const form = document.querySelector('#scan-tab-uid')
   const uidInput = form?.querySelector<HTMLInputElement>('input[name="receiptId"]')
-  const dateInput = form?.querySelector<HTMLInputElement & { _flatpickr?: { setDate: (date: string, triggerChange: boolean) => void } }>('input[name="date"]')
+  const dateInput = form?.querySelector<HTMLInputElement & {
+    _flatpickr?: { setDate: (date: string, triggerChange: boolean) => void, clear: () => void }
+  }>('input[name="date"]')
   const submit = form?.querySelector<HTMLButtonElement>('[data-check-receipt-btn]')
   const ajax = Reflect.get(window, 'BX')?.ajax as {
     runComponentAction: (component: string, action: string, options: ComponentOptions) => Promise<unknown>
@@ -38,8 +40,9 @@ function prepareReceiptForm ({ uid, date }: FormInput, report: (result: unknown)
     return response
   }
 
-  dateInput._flatpickr.setDate(date, true)
-  if (dateInput.value !== date) throw new Error('MNS receipt date could not be set')
+  if (date === null) dateInput._flatpickr.clear()
+  else dateInput._flatpickr.setDate(date, true)
+  if (dateInput.value !== (date ?? '')) throw new Error('MNS receipt date could not be set')
   uidInput.value = uid
   uidInput.dispatchEvent(new Event('input', { bubbles: true }))
 
@@ -52,7 +55,7 @@ function prepareReceiptForm ({ uid, date }: FormInput, report: (result: unknown)
     .wrapper > main section:has(a[href="/review/"]):not(:has(#scan-tab-uid)),
     .wrapper > main section:has(#scan-tab-uid) > div:has(> h1),
     [data-tabs-root] > [data-tabs],
-    #scan-tab-uid > div > div:has(input[name="date"]),
+    ${date === null ? '' : '#scan-tab-uid > div > div:has(input[name="date"]),'}
     #scan-tab-uid > div > div:has(input[name="receiptId"]),
     #cookieBanner {
       display: none !important;

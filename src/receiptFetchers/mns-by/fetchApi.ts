@@ -15,7 +15,7 @@ const installForm = new Function('input', `${formScript}\nreturn WebViewScript.d
 // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval
 const scheduleCheck = new Function('waitMs', `${formScript}\nreturn WebViewScript.scheduleReceiptCheck(waitMs)`) as typeof ReceiptForm.scheduleReceiptCheck
 
-export async function fetchReceiptResponse (uid: string, date: string): Promise<unknown> {
+export async function fetchReceiptResponse (uid: string, date: string | null): Promise<unknown> {
   const page = new WebView()
   let resolve!: (value: unknown) => void
   let reject!: (error: unknown) => void
@@ -77,7 +77,8 @@ export async function fetchReceiptResponse (uid: string, date: string): Promise<
       await Promise.race([ready, result])
     }
     await loadForm()
-    const scheduled = await page.evaluate(scheduleCheck, automaticWaitMs)
+    // Without a transaction date the buyer must select the day on the first form.
+    const scheduled = date !== null && await page.evaluate(scheduleCheck, automaticWaitMs)
     if (scheduled) interactionTimer = setTimeout(requestInteraction, automaticWaitMs)
     else requestInteraction()
     if (await Promise.race([result.then(() => false), interaction])) {
