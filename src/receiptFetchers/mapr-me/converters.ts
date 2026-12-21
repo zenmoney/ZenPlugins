@@ -3,7 +3,7 @@ import type { Receipt } from '../../types/receiptFetcher'
 import { decimal, add } from '../../common/decimal'
 import { assertReceipt, localDateTime, optional, text } from '../../common/receiptFetcher/receipt'
 
-export function convertReceipt (data: unknown): Receipt {
+export function convertReceipt (data: unknown, localTimestamp?: string): Receipt {
   const sourceItems: unknown = get(data, 'items')
   assert(Array.isArray(sourceItems), 'Missing receipt items')
   const paymentMethod = get(data, 'paymentMethod')
@@ -14,7 +14,7 @@ export function convertReceipt (data: unknown): Receipt {
       if (get(item, 'typeCode') === 'CARD' || /card/i.test(text(get(item, 'type')) ?? '')) {
         cardSum = add(cardSum ?? 0, get(item, 'amount'))
       }
-      if (get(item, 'typeCode') === 'CASH' || /^cash$/i.test(text(get(item, 'type')) ?? '')) {
+      if (get(item, 'typeCode') === 'CASH' || get(item, 'typeCode') === 'BANKNOTE' || /^cash$/i.test(text(get(item, 'type')) ?? '')) {
         cashSum = add(cashSum ?? 0, get(item, 'amount'))
       }
     }
@@ -31,11 +31,16 @@ export function convertReceipt (data: unknown): Receipt {
     ...((address != null) ? { address: `${(country != null) ? country + ', ' : ''}${(town != null) ? town + ', ' : ''}${address}`.trim() } : {}),
     ...(get(data, 'seller.idType') === 'TIN' && (text(get(data, 'seller.idNum')) != null) ? { identifiers: [{ value: text(get(data, 'seller.idNum')), countryCode: 'ME' }] } : {})
   }
+  const timestamp = get(data, 'dateTimeCreated')
+  if (localTimestamp !== undefined) {
+    // The verifier serializes UTC, while the fiscal QR preserves the store's wall time.
+    assert(typeof timestamp === 'string' && Date.parse(timestamp.replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) === Date.parse(localTimestamp), 'EFI receipt timestamp mismatch')
+  }
   const receipt = {
     completeness: 'full',
     currency: 'EUR',
     operation: 'unknown',
-    issuedAt: localDateTime(get(data, 'dateTimeCreated')),
+    issuedAt: localDateTime(localTimestamp ?? timestamp),
     totalAmount: decimal(get(data, 'totalPrice')),
     ...(Object.keys(merchant).length > 0 ? { merchant } : {}),
     ...(payments.length > 0 ? { payments } : {}),
