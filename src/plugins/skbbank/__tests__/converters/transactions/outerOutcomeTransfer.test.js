@@ -233,8 +233,8 @@ describe('convertTransaction', () => {
       {
         date: new Date('2021-04-22T12:21:27+05:00'),
         hold: false,
-        comment: 'В Сбербанк по телефону 79082717777',
-        merchant: null,
+        comment: 'В Сбербанк',
+        merchant: { title: 'Николай Николаевич Н', city: null, country: null, mcc: null, location: null },
         movements: [
           {
             id: '1004179024',

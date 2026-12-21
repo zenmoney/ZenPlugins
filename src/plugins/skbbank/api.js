@@ -39,8 +39,11 @@ async function fetchApiJson (url, options = {}, ignoreClientErrors = false) {
     ...cookies && { Cookie: cookies },
     ...options.headers
   }
-  options.sanitizeRequestLog = { headers: { Cookie: true }, body: { login: true, password: true } }
-  options.sanitizeResponseLog = { headers: { 'set-cookie': true } }
+  options.sanitizeRequestLog = { headers: { Cookie: true }, body: { login: true, password: true, auth_code: true } }
+  options.sanitizeResponseLog = {
+    headers: { 'set-cookie': true },
+    body: { session_hash: true, OTPNumber: true, phone: true, otpPhone: true, customers: true }
+  }
   const response = await retry({
     getter: () => fetchJson(baseUrl + url, options),
     predicate: response => response.status < 500,
@@ -77,7 +80,7 @@ export async function login (login, password) {
   if (loginResponse.status === 400) {
     throw new InvalidLoginOrPasswordError()
   }
-  console.assert(loginResponse.status === 200, 'Не удалось залогиниться', { loginResponse })
+  console.assert(loginResponse.status === 200, 'Unexpected Sinara login status', { status: loginResponse.status })
 
   const sms = await ZenMoney.readLine('Введите код из смс')
   if (sms === '') {
@@ -92,7 +95,7 @@ export async function login (login, password) {
   if (authResponse.status === 400) {
     throw new InvalidOtpCodeError()
   }
-  console.assert(authResponse.status === 200, 'Не удалось проверить sms-код', { authResponse })
+  console.assert(authResponse.status === 200, 'Unexpected Sinara OTP status', { status: authResponse.status })
 }
 
 export async function fetchProducts () {

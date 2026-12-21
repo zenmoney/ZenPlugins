@@ -167,7 +167,7 @@ export function convertTransactions (rawTransactions, accountsById) {
 }
 */
 export function convertTransaction (rawTransaction, accountsById) {
-  if (rawTransaction.view.state === 'rejected' || rawTransaction.info.subType === 'loan-repayment') {
+  if (rawTransaction.view.state === 'rejected') {
     return null
   }
 
@@ -202,6 +202,13 @@ export function convertTransaction (rawTransaction, accountsById) {
       }
     ],
     comment: null
+  }
+  if (rawTransaction.info.subType === 'loan-repayment') {
+    // The payment account is known, but the loan principal and interest are not split.
+    console.assert(rawTransaction.view.direction === 'debit' && rawTransaction.info.operationType === 'account_transaction',
+      'Unexpected Sinara loan repayment', { operationId: rawTransaction.info.id })
+    transaction.comment = rawTransaction.view.comment || rawTransaction.view.descriptions.operationDescription
+    return transaction
   }
   ;[
     parseInnerTransfer,
@@ -310,6 +317,22 @@ function parseOuterTransfer (rawTransaction, transaction, invoice, accountsById)
         transaction.movements[1].account.syncIds = [rawTransaction.details['payer-card-mask-pan']]
       } else if (rawTransaction.info.subType === 'transfer-in') {
         transaction.comment = rawTransaction.view.descriptions.operationDescription || rawTransaction.view.descriptions.productType
+      } else if (rawTransaction.info.subType === 'external_sbp_c2c' || rawTransaction.info.subType === 'sbp_in') {
+        const title = rawTransaction.view.descriptions?.operationDescription
+        if (title) {
+          transaction.merchant = { title, city: null, country: null, mcc: null, location: null }
+        }
+        const { comment, mainRequisite, amounts } = rawTransaction.view
+        transaction.comment = comment && comment !== 'Перевод с использованием Системы быстрых платежей'
+          ? comment
+          : mainRequisite?.split(' по телефону ')[0] || null
+        if (rawTransaction.info.subType === 'external_sbp_c2c' && amounts.feeAmount) {
+          const debit = transaction.movements[0]
+          console.assert(rawTransaction.view.direction === 'debit' && debit.invoice === null &&
+            amounts.feeCurrency === invoice.instrument && Number.isFinite(amounts.feeAmount) && amounts.feeAmount > 0,
+          'Unexpected Sinara SBP fee', { operationId: rawTransaction.info.id })
+          debit.fee = -amounts.feeAmount
+        }
       }
       return true
     }

@@ -55,8 +55,8 @@ describe('convertTransaction', () => {
       {
         date: new Date('2020-08-20T06:08:36.000Z'),
         hold: false,
-        comment: 'Перевод с использованием Системы быстрых платежей',
-        merchant: null,
+        comment: 'Из АО "ТИНЬКОФФ БАНК"',
+        merchant: { title: 'Николаев Николай Николаевич', city: null, country: null, mcc: null, location: null },
         movements: [
           {
             id: '855984970',
