@@ -1,0 +1,1 @@
+export const receiptUrl = /^https:\/\/(?:(?:api|app)\.kassa\.wipon\.kz\/links\/check\/[A-Za-z0-9-]+|api\.wipon\.kz\/v2\/sale\/\d+\/check|nurkassa\.kz\/s\/[A-Za-z0-9]+|nurkassa\.kz\/consumer\/check\?[^\s#]+)$/

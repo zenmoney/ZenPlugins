@@ -70,7 +70,7 @@ export function convertReceipt (source: unknown): Receipt {
   const tin = body.match(/(БСН \/ БИН:|БИН\/ИИН) (\d+)/)
   const org = modern ? $('.text-org').first().text() : table.find('h4').first().text()
   const address = modern
-    ? $('.text-org').toArray().map(node => $(node).text().trim()).find(value => /^(?:г\.|р-н)/.test(value))
+    ? $('.text-org').toArray().map(node => $(node).text().trim()).find(value => /^(?:г\.|р-н)|,\s*д\.\s*\d/.test(value))
     : body.match(/Адрес: (.+)$/)?.[1]
   const receipt: Receipt = {
     completeness: 'full',
