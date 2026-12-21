@@ -43,3 +43,17 @@ export async function lookupReceipt (parameters: { i: string, f: string, s: stri
   assert(response.status >= 200 && response.status < 300, 'Unexpected receipt HTTP status', { status: response.status })
   return response.body
 }
+
+// Webkassa SPA main.2738740558439b6d.js uses CashTape80 (0) for the public ticket.
+export async function fetchPrintFormat (cashboxUniqueNumber: string, shiftNumber: string, externalCheckNumber: string): Promise<unknown> {
+  const headers = { Authorization: true, Cookie: true, 'Set-Cookie': true }
+  const response = await fetchJson('https://my.webkassa.kz/api-history/Ticket/PrintFormatByExternalNumber', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept-Language': 'kk', 'Secondary-Language': 'ru' },
+    body: { cashboxUniqueNumber, paperKind: 0, shiftNumber, externalCheckNumber },
+    sanitizeRequestLog: { headers },
+    sanitizeResponseLog: { headers }
+  })
+  assert(response.status === 200, 'Unexpected Webkassa print status', { status: response.status })
+  return response.body
+}

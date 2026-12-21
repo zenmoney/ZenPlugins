@@ -1,10 +1,11 @@
 import { X509Certificate } from 'crypto'
+import { manifest } from '../ZenmoneyManifest'
 import fetchMock from 'fetch-mock'
 import { fetchReceipt } from '../api'
 
 const trustCertificates: jest.MockedFunction<typeof ZenMoney.trustCertificates> = jest.fn()
 beforeEach(() => { Object.assign(globalThis, { ZenMoney: { trustCertificates } }) })
-afterEach(() => { fetchMock.restore(); jest.clearAllMocks() })
+afterEach(() => { fetchMock.restore(); jest.clearAllMocks(); jest.restoreAllMocks() })
 
 // The QR is from the existing public Webkassa fixture (parseWebkassaResponse-01.html).
 // A live lookup redirected to /ru and returned JSON. Only the total is retained to test transport.
@@ -37,4 +38,24 @@ test('[model] propagates an OOFD lookup transport failure', async () => {
   fetchMock.getOnce(lookupUrl, { throws: error })
 
   await expect(fetchReceipt(code)).rejects.toBe(error)
+})
+
+// receipts.csv.gz, my.webkassa.kz, 2026-12-21. Only the routing line of the print response.
+// A failed OOFD lookup must retain its original error.
+test('[model] resolves the printed OOFD destination from Webkassa SPA tickets', async () => {
+  const value = 'https://my.webkassa.kz/Ticket?chb=SWK00402336&sh=474&extnum=20e1d7d0-d835-4187-9012-9376205af334'
+  const matcher = manifest.capabilities.fetchReceipt?.matcher
+  const failure = new Error('Offline')
+  const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+  const ticket = 'i=1415912361&f=010101732818&s=500.00&t=20230930T231715'
+  fetchMock.postOnce('https://my.webkassa.kz/api-history/Ticket/PrintFormatByExternalNumber', {
+    body: { Data: { Lines: [{ Value: 'http://consumer.oofd.kz?' + ticket }] } }
+  })
+  fetchMock.getOnce(origin + '/api/consumer-proxy/api/tickets/get-by-url?' + ticket, { throws: failure })
+  await expect(fetchReceipt(value)).rejects.toBe(failure)
+  expect(JSON.stringify(debug.mock.calls)).toContain('PrintFormatByExternalNumber')
+  expect(JSON.parse(String(fetchMock.lastOptions('https://my.webkassa.kz/api-history/Ticket/PrintFormatByExternalNumber')?.body))).toEqual({
+    cashboxUniqueNumber: 'SWK00402336', paperKind: 0, shiftNumber: '474', externalCheckNumber: '20e1d7d0-d835-4187-9012-9376205af334'
+  })
+  expect(matcher instanceof RegExp && matcher.test(value)).toBe(true)
 })
