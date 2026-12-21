@@ -6,6 +6,7 @@ import { manifest } from '../ZenmoneyManifest'
 import { convertReceipt } from '../converters'
 import text from './convertReceipt-01.json'
 import missingReceipt from './fetchReceipt-01.json'
+import omaText from './convertReceipt-02.json'
 
 const code = { format: 'qr' as const, value: 'https://webkassa.by/p?uid=8BC7ECF87B3595650D0E1DE1' }
 const endpoint = 'https://webkassa.by/rsCashAppsWeb/noauth/files/print-forms/checks/8BC7ECF87B3595650D0E1DE1'
@@ -92,4 +93,15 @@ test('[model] rejects a PDF whose fiscal UID differs from the requested UID', as
   const pdf = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fetchReceipt-02.pdf')))
   fetchMock.get(endpoint, new Response(pdf, { headers: { 'Content-Type': 'application/octet-stream' } }))
   await expect(fetchReceipt({ code, isInBackground: true })).rejects.toThrow('Retrieved receipt does not match the requested identifier')
+})
+
+// mail_inbound 279752, build 8. Exercise the binary extraction path with the original public PDF.
+test('extracts every item from the OMA receipt with discounts and VAT', async () => {
+  const value = 'C39EE5CBAA2ECF310718B71F'
+  const pdf = new Uint8Array(fs.readFileSync(path.join(__dirname, 'convertReceipt-02.pdf')))
+  fetchMock.get(`https://webkassa.by/rsCashAppsWeb/noauth/files/print-forms/checks/${value}`, new Response(pdf, {
+    headers: { 'Content-Type': 'application/pdf' }
+  }))
+  await expect(fetchReceipt({ code: { format: 'qr', value }, isInBackground: true }))
+    .resolves.toEqual({ status: 'found', receipt: convertReceipt(omaText) })
 })

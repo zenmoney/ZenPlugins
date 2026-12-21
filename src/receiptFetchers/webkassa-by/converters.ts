@@ -1,5 +1,6 @@
+import bigInt from 'big-integer'
 import type { Receipt, ReceiptItem } from '../../types/receiptFetcher'
-import { decimal } from '../../common/decimal'
+import { decimal, divideExact, minorUnits } from '../../common/decimal'
 import { assertReceipt } from '../../common/receiptFetcher/receipt'
 
 const localizedAmount = '[0-9]+(?:[ \\u00a0][0-9]{3})*,[0-9]{2}'
@@ -35,18 +36,47 @@ export function convertReceipt (source: unknown): Receipt {
     : source.match(new RegExp(`${timestamp[1]}\\.${timestamp[2]}\\.(\\d{2}${timestamp[3]})\\s+\\d{2}:\\d{2}:\\d{2}`))?.[1]
   assert(year !== undefined, 'Missing unambiguous Webkassa calendar year')
 
-  const itemPattern = localized ? localizedItem : /^([\d.]+) \* ([\d.]+)\s+([\d.]+)$/
+  const itemPattern = localized ? localizedItem : /^([\d.]+) \* ([\d.]+)(?: - скидка ([\d.]+))?\s+([\d.]+)$/
   const items: ReceiptItem[] = []
   let name: string[] = []
-  for (const line of lines.slice(header + 1, totalIndex)) {
+  for (let i = header + 1; i < totalIndex; i++) {
+    const line = lines[i]
     if (/^-+$/.test(line)) continue
+    // The final VAT breakdown repeats the tax included in the item prices.
+    if (!localized && /^ИТОГО НДС\s+\d+\.\d{2}$/.test(line)) {
+      const breakdown = lines.slice(i + 1, totalIndex)
+      assert(breakdown.length > 0 && breakdown.every(row => /^НДС \d+%\s+\d+\.\d{2}$/.test(row)) &&
+        items.every(item => item.adjustments?.some(entry => entry.kind === 'tax')), 'Unexpected Webkassa VAT summary')
+      break
+    }
     const quote = line.match(itemPattern)
     if (quote !== null) {
       assert(name.length > 0, 'Missing Webkassa item name')
-      items.push({ name: name.join(' '), quantity: parseAmount(quote[1]), unitPrice: parseAmount(quote[2]), totalAmount: parseAmount(quote[3]) })
+      const title = name.join(' ')
+      const unit = title.match(/, (шт|УП)$/)
+      const quantity = parseAmount(quote[1])
+      const totalAmount = parseAmount(quote[localized ? 3 : 4])
+      const item: ReceiptItem = { name: unit === null ? title : title.slice(0, -unit[0].length), quantity, totalAmount }
+      if (unit !== null) item.unit = unit[1]
+      if (!localized && quote[3] !== undefined) {
+        item.originalUnitPrice = parseAmount(quote[2])
+        item.adjustments = [{ kind: 'discount', name: 'скидка', amount: decimal('-' + quote[3]) }]
+        const price = divideExact(totalAmount, quantity)
+        if (price !== undefined) item.unitPrice = price
+      } else {
+        item.unitPrice = parseAmount(quote[2])
+      }
+      if (!localized && lines[i + 1] === 'в том числе НДС за 1 единицу') {
+        const vat = lines[i + 2]?.match(/^НДС (\d+)%\s+(\d+)\.(\d{2})$/)
+        assert(vat != null && /^\d+$/.test(quantity), 'Unsupported Webkassa VAT per unit')
+        const amount = minorUnits(bigInt(vat[2] + vat[3]).multiply(quantity).toString())
+        item.adjustments = [...(item.adjustments ?? []), { kind: 'tax', name: 'НДС', percent: decimal(vat[1]), amount }]
+        i += 2
+      }
+      items.push(item)
       name = []
     } else {
-      assert(!/^(?:Скидка|Наценка|НДС)|^[\d.,]+\s*[*×x]/i.test(line), 'Unsupported Webkassa item row')
+      assert(!/^(?:Скидка|Наценка|НДС|в том числе НДС|ИТОГО НДС)|^[\d.,]+\s*[*×x]/i.test(line), 'Unsupported Webkassa item row')
       name.push(line)
     }
   }
