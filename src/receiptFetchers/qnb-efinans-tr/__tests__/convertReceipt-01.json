@@ -1,0 +1,45 @@
+{
+  "seller": [
+    ["METRO GROSMARKET BAKIRKÖY ALIŞVERİŞ HİZMETLERİ TİC. LTD. ŞTİ."],
+    ["Merkez: 15 TEMMUZ MAH. KOÇMAN CAD. NO:52/11 GÜNEŞLİ 34212 BAĞCILAR / İSTANBUL"],
+    ["Tel: 02124787000 Fax: 02125506090"],
+    ["BÜYÜK MÜKELLEFLER"],
+    ["6200031354"],
+    ["TAPDKNO: 33120778PT 33120779PI 33120780TT 33120781TI"],
+    ["http://www.metro-tr.com"]
+  ],
+  "branch": [
+    ["MERSİN"],
+    ["50. Yıl Mahallesi 3. Cd. No:38 33150 Yenişehir / Mersin"],
+    ["Tel: (0324) 2414200 Fax: (0324) 2414250"],
+    [""],
+    ["MERSİS No: 3472527343295770"]
+  ],
+  "invoice": [
+    ["FATURA NUMARASI:", "28P2023000003227"],
+    ["Oluşturma Tarihi", "06-03-2023 20:06:04"]
+  ],
+  "identity": [
+    ["ETTN", "1de13813-a1c9-41d9-96d7-91f36159668d"],
+    ["", "Sayfa 1 / 1"]
+  ],
+  "items": [
+    ["MG", "EAN", "ART-No", "Artikel Tanımı", "Brm.Fiy", "İçeriği", "Koli.Fiy", "Mikt", "NetTop.", "KdvKd", "KdvTut.", "BrütTop.", "PROMO", "SbpK"],
+    ["", "23519909", "351990", "COMFORT EKOSE BAT. TK 150X200", "120,280", "1", "120,28", "1", "120,28", "%8", "9.62", "129,9", "", ""],
+    ["", "2800192010133", "166239", "BANVİT TAB. BUT IZGARA KG", "92,560", "1", "92,56", "1,013", "93,76", "%1", "0.94", "94,7", "", ""],
+    ["", "2800192010782", "166239", "BANVİT TAB. BUT IZGARA KG", "92,560", "1", "92,56", "1,078", "99,78", "%1", "1", "100,78", "", ""],
+    ["", "2735251005402", "218499", "METRO CHEF BİBER KAPYA KUTU KG", "44,540", "1", "44,54", "0,54", "24,05", "%1", "0.24", "24,29", "", ""],
+    ["", "8696236211840", "210162", "ARO GARLAND İNCİR 250G _", "26,630", "1", "26,63", "1", "26,63", "%1", "0.27", "26,9", "", ""],
+    ["", "8690637805677", "303733", "HELLMANNS MAYONEZ 395G _", "48,890", "1", "48,89", "1", "48,89", "%1", "0.49", "49,38", "", ""]
+  ],
+  "totals": [
+    ["Mal Hizmet Toplam Tutarı", "413,39 TL"],
+    ["KDV Matrahı (%1)", "293,11 TL"],
+    ["KDV Matrahı (%8)", "120,28 TL"],
+    ["Hesaplanan KDV (%1)", "2,93 TL"],
+    ["Hesaplanan KDV (%8)", "9,62 TL"],
+    ["Vergiler Dahil Toplam Tutar", "425,94 TL"],
+    ["Ödenecek Tutar", "425,94 TL"]
+  ],
+  "payment": "* Gönderim Şekli: KAGIT * İrsaliye Yerine Geçer. * Ödeme Notu : 1 , Ödeme Tutarı: 425.94 , Ödeme Şekli: Debit Kart"
+}
