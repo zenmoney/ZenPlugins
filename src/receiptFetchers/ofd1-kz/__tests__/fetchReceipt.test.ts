@@ -1,6 +1,7 @@
 import { fetchReceiptFragment } from '../fetchApi'
 import fetchMock from 'fetch-mock'
 import { fetchReceipt } from '../index'
+import { manifest } from '../ZenmoneyManifest'
 import gate from './fetchReceipt-01.html'
 import fragment from './convertReceipt-05.html'
 import legacy from './convertReceipt-01.html'
@@ -10,6 +11,17 @@ afterEach(() => { fetchMock.restore(); jest.restoreAllMocks() })
 
 const code = 'https://ofd1.kz/t?i=3193862841&f=600404766365&s=1081.0&t=20260911T172200'
 const fragmentUrl = code + '&fragment=1&captcha_skip=1'
+
+// mail_inbound 276718, ofd1-kz 13: original QR value. Stop at the transport
+// boundary to verify the HTTPS request without inventing a receipt response.
+test('[model] requests the printed OFD1 URL without a scheme over HTTPS', async () => {
+  const value = 'ofd1.kz/t/?i=557806327487&f=010102225912&s=4370.0&t=20261217T192600'
+  const url = 'https://' + value
+  const error = new Error('Offline')
+  fetchMock.getOnce(url, { throws: error })
+  await expect(fetchReceipt(args(value))).rejects.toBe(error)
+  expect(fetchMock.calls(url)).toHaveLength(1)
+})
 
 // The complete initial page and fragment were captured from the same public lookup on 2026-10-25.
 // fetchReceipt-01.html supplies the site's requestTicket(null, true) fallback protocol.
@@ -113,4 +125,15 @@ test('redacts the session cookie and CSRF input while keeping receipt data in re
   await expect(fetchReceiptFragment(receiptCode)).resolves.toBe(body)
   expect(debug).toHaveBeenCalledWith('response', expect.objectContaining({ body: expect.stringContaining('Карта: 11 713.00') }))
   expect(JSON.stringify(debug.mock.calls)).not.toMatch(/session-secret|form-secret/)
+})
+
+// receipts.csv.gz, 4ek.kz, 2026-12-21. Its 302 Location is the canonical OFD1 ticket.
+// Simulate an offline request to verify the exact destination without following redirects.
+test('[model] routes the Transtelecom link directly to OFD1', async () => {
+  const value = 'https://4ek.kz/?o=transtelecom&i=348712165731&f=010101130749&s=890.0&t=20220924T114451'
+  const matcher = manifest.capabilities.fetchReceipt?.matcher
+  const failure = new Error('Offline')
+  fetchMock.getOnce('https://ofd1.kz/t?i=348712165731&f=010101130749&s=890.0&t=20220924T114451', { throws: failure })
+  await expect(fetchReceipt(args(value))).rejects.toBe(failure)
+  expect(matcher instanceof RegExp && matcher.test(value)).toBe(true)
 })

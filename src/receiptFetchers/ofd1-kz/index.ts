@@ -5,7 +5,8 @@ import { convertReceipt } from './converters'
 
 export async function fetchReceipt ({ code }: Parameters<FetchReceipt>[0]): Promise<FetchReceiptResult> {
   if (!isQrCode(code)) return { status: 'notApplicable' }
-  const result = await fetchReceiptApi(code.value)
+  const url = /^ofd1\.kz\/t\/?\?/i.test(code.value) ? 'https://' + code.value : code.value
+  const result = await fetchReceiptApi(url)
   if (result.status !== 'found') return result
-  return { status: 'found', receipt: convertReceipt(result.data, code.value) }
+  return { status: 'found', receipt: convertReceipt(result.data, url) }
 }
