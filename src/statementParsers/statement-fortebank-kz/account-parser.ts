@@ -4,6 +4,9 @@ import { KNOWN_OPERATIONS } from './constants'
 
 import { normalizeText, parseNumber, readHeaderAccountNumber } from './utils'
 
+const accountTableHeader = /Date\s*of\s*transaction|Дата\s*операции|Операция\s*күні/i
+const cardTableHeader = /^(?:Дата\s*Сумма\s*Описание\s*Детализация|Date\s*(?:Amount|Sum)\s*Description\s*Details|Күні\s*Сома\s*Cипаттамасы\s*Талдама)$/i
+
 function normalizeCompactText (text: string): string {
   return text
     .replace(/["']/g, '')
@@ -32,7 +35,7 @@ export function parseAccountHeader (text: string): ParsedHeader {
   const headerLines: string[] = []
 
   for (const line of lines) {
-    if (/Date\s*of\s*transaction|Дата\s*операции|Операция\s*күні|Дата\s*Сумма\s*Описание\s*Детализация|Date\s*Amount\s*Description\s*Details/i.test(line)) {
+    if (accountTableHeader.test(line) || cardTableHeader.test(line.trim())) {
       break
     }
     headerLines.push(line)
@@ -201,8 +204,6 @@ export function parseAccountTransactions (text: string): ParsedTransaction[] {
   const transactions: ParsedTransaction[] = []
 
   let inTransactions = false
-  // Allow spaces or no spaces in header
-  const headerRegex = /Date\s*of\s*transaction|Дата\s*операции|Операция\s*күні|Дата\s*Сумма\s*Описание\s*Детализация|Date\s*Amount\s*Description\s*Details/i
 
   let currentBlock: string[] = []
 
@@ -215,8 +216,10 @@ export function parseAccountTransactions (text: string): ParsedTransaction[] {
 
     const date = dateMatch[1]
 
-    const fullText = block.join(' ')
-    const compactMatch = fullText.match(/^(\d{2}\.\d{2}\.\d{4})\s+([-+]?(?:\d[\d\s]*)[.,]\d{2})\s+([A-Z]{3})\s+(.+)$/)
+    // Page breaks can leave blank lines after the last amount. PDF cells can
+    // also touch, including a positive amount directly after the four-digit year.
+    const fullText = block.join(' ').trimEnd()
+    const compactMatch = fullText.match(/^(\d{2}\.\d{2}\.\d{4})\s*([-+]?(?:\d[\d\s]*)[.,]\d{2})\s*([A-Z]{3})\s*(.+)$/)
     if (compactMatch != null) {
       const [, compactDate, compactAmount, , compactRest] = compactMatch
       const { operation, details } = splitKnownOperation(compactRest.trim(), parseNumber(compactAmount))
@@ -321,19 +324,18 @@ export function parseAccountTransactions (text: string): ParsedTransaction[] {
 
   for (const line of lines) {
     const trimmed = line.trim()
-    if (!inTransactions) {
-      if (headerRegex.test(trimmed)) {
-        inTransactions = true
-      }
+    if (cardTableHeader.test(trimmed) || (!inTransactions && accountTableHeader.test(trimmed))) {
+      inTransactions = true
       continue
     }
+    if (!inTransactions) continue
 
     if (/^\d{2}\.\d{2}\.\d{4}/.test(trimmed)) {
       processBlock(currentBlock)
       currentBlock = [trimmed]
     } else {
       if (/Arrests\/claims|Аресты\/требования|Тұтқындаулар\/талаптар|Тыйым\s*салулар\/талап/.test(trimmed)) break
-      if (/Formed via|Сформировано в|Жасалған/.test(trimmed)) break
+      if (/Formed via|Generated in Internet Banking|Сформировано в|Жасалған/i.test(trimmed)) break
 
       if (currentBlock.length > 0) {
         currentBlock.push(trimmed)

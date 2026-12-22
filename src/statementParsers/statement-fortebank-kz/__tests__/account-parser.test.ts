@@ -5,6 +5,20 @@ import { isAccountStatement, parseAccountHeader, parseAccountTransactions } from
 const TEST_DATA_DIR = path.join(__dirname, 'test_data')
 
 describe('Account Statement Parser', () => {
+  // The existing USD statement includes both glued cells and a date on its own
+  // line. Exercise the account table reader directly, independent of title routing.
+  it('separates the date and signed amount even when PDF cells touch', () => {
+    const text = fs.readFileSync(path.join(TEST_DATA_DIR, 'statementUSD-RU.txt'), 'utf8')
+    const rows = parseAccountTransactions(text)
+    expect(rows.map(({ date, amount }) => [date, amount])).toEqual([
+      ['02.12.2025', -170],
+      ['27.11.2025', 17],
+      ['26.11.2025', 2.83],
+      ['26.11.2025', -2.82],
+      ['25.11.2025', -0.12]
+    ])
+  })
+
   describe('compact card statement format', () => {
     const content = `
 Выписка по карточному счету
