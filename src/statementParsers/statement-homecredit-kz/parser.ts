@@ -36,6 +36,7 @@ const LOCALE: Record<HomeCreditLocale, LocalePatterns> = {
       'Сатып алулар мен шығындар',
       'Толықтыру',
       'Шығыс аударымдар',
+      'Қосымшадағы қызметтер үшін',
       'Кредит бойынша төлемдер',
       'Refund',
       'Қайтару'
@@ -137,7 +138,7 @@ function skipUntilNextDate (lines: string[], i: number): number {
   return i
 }
 
-function parseMerchantAndOperation (
+export function parseMerchantAndOperation (
   lines: string[],
   start: number,
   locale: HomeCreditLocale

@@ -7,10 +7,29 @@ import {
   parseHeader,
   parseIban,
   parseMainAmountFromLine,
+  parseMerchantAndOperation,
   parseStatementDate,
   parseStatementText,
   stripPdfNoise
 } from '../parser'
+
+// mail_inbound 282158, homecredit-kz 31. Complete diagnostic excerpt only:
+// the statement header and the first operation's timestamp were not logged.
+it('recognizes the Kazakh service payment before its amount and bonus', () => {
+  const lines = [
+    'Faberlic',
+    'Қосымшадағы қызметтер үшін',
+    '- 10 932,00 ₸ + 109,00 Б',
+    '15.12.2026',
+    '10:01',
+    'С карты другого банка',
+    'Толықтыру',
+    '+ 55 000,00 ₸'
+  ]
+  const parsed = parseMerchantAndOperation(lines, 0, 'kz')
+  expect(parsed).toEqual({ merchantLines: ['Faberlic'], operation: 'Қосымшадағы қызметтер үшін', nextIndex: 2 })
+  expect(parseMainAmountFromLine(lines[parsed.nextIndex])).toBe('- 10 932,00 ₸')
+})
 
 const sampleStatement = `
 Contract number:  4304110804
