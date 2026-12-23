@@ -25,5 +25,5 @@ Timestamps without a zone are read as UTC: the author's run on 2026-08-24 receiv
 ## Known gaps
 
 - Only `TOPUP`, `WITHDRAW`, `KW_COUPON_TOPUP` and `BURN_WITHDRAWAL` have been captured. Downtime, promised, manual and refund operations follow the names of the web client.
-- No business account, no unfinished charging and no history longer than one page has been captured.
+- No business account, no unfinished charging and no history longer than one page has been captured. The log mask for the `owner` of a business account is therefore not covered by a test.
 - PowerBank kilowatts (`kwAmount`, `KW_ACCOUNT_PAYMENT` records) are not imported until Zenmoney confirms a kWh instrument: an account in an unknown instrument fails the whole synchronization, as the native BNB account did in bscscan.

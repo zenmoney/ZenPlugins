@@ -44,10 +44,10 @@ describe('BatteryFly transport', () => {
     expect(error.message).toContain('invalid_client')
   })
 
-  it('keeps balances in account logs and masks the business owner', async () => {
+  it('masks the bearer token and keeps balances in account logs', async () => {
     const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
     fetchMock.get('https://batteryfly.app/api/payment/payment-methods', {
-      accountList: [{ id: '81234', type: 'business', amount: 999, owner: 'ООО Пример' }, { id: '80456', type: 'personal', amount: 42.5, kwAmount: '73.25' }]
+      accountList: [{ id: '5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91', type: 'personal', amount: 9.15, kwAmount: 0 }]
     })
 
     await fetchPaymentMethods('secret-access')
@@ -55,7 +55,7 @@ describe('BatteryFly transport', () => {
     const { request, response } = loggedEntries(debug) as { request: { headers: Record<string, string> }, response: { body: unknown } }
     expect(request.headers.Authorization).toBe('<string[20]>')
     expect(response.body).toEqual({
-      accountList: [{ id: '81234', type: 'business', amount: 999, owner: '<string[10]>' }, { id: '80456', type: 'personal', amount: 42.5, kwAmount: '73.25' }]
+      accountList: [{ id: '5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91', type: 'personal', amount: 9.15, kwAmount: 0 }]
     })
   })
 
@@ -70,9 +70,17 @@ describe('BatteryFly transport', () => {
     expect(response.body).toEqual({ content: [{ id: 520001, finalPrice: 40.85, electricVehicleRegNumber: '<string[11]>' }], totalElements: 1 })
   })
 
+  // The server answers an invalid token with an empty body.
   it('reports HTTP 401 as a rejected session', async () => {
     jest.spyOn(console, 'debug').mockImplementation(() => {})
     fetchMock.get('https://batteryfly.app/api/payment/payment-methods', { status: 401, body: '' })
+    await expect(fetchPaymentMethods('expired')).rejects.toBeInstanceOf(SessionRejectedError)
+  })
+
+  // [model] The status decides before the body is parsed.
+  it('recognizes a rejected session behind a body that is not JSON', async () => {
+    jest.spyOn(console, 'debug').mockImplementation(() => {})
+    fetchMock.get('https://batteryfly.app/api/payment/payment-methods', { status: 401, body: 'not json' })
     await expect(fetchPaymentMethods('expired')).rejects.toBeInstanceOf(SessionRejectedError)
   })
 })

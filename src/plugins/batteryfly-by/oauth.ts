@@ -1,7 +1,6 @@
 import crypto from 'crypto-js'
 import { stringify } from 'querystring'
 import { openWebViewAndInterceptRequest } from '../../common/network'
-import { generateRandomString } from '../../common/utils'
 import { TemporaryError } from '../../errors'
 import { getOptNumber, getOptString } from '../../types/get'
 import { AUTHORIZATION_ENDPOINT, fetchToken, REDIRECT_URI } from './fetchApi'
@@ -44,8 +43,17 @@ export async function refreshAuth (auth: Auth, now: number): Promise<Auth> {
   return toAuth(response, now)
 }
 
+function toBase64Url (bytes: crypto.lib.WordArray): string {
+  return bytes.toString(crypto.enc.Base64).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
 export function createCodeChallenge (verifier: string): string {
-  return crypto.SHA256(verifier).toString(crypto.enc.Base64).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return toBase64Url(crypto.SHA256(verifier))
+}
+
+/** 32 random bytes, the length RFC 7636 recommends for the code verifier. */
+function generateSecret (): string {
+  return toBase64Url(crypto.lib.WordArray.random(32))
 }
 
 function parseAuthorizationResult (requestUrl: string, state: string): AuthorizationResult | null {
@@ -71,8 +79,8 @@ function parseAuthorizationResult (requestUrl: string, state: string): Authoriza
 
 /** Interactive login in the BatteryFly login page, authorization code flow with PKCE. */
 export async function authorize (now: () => number): Promise<Auth> {
-  const state = generateRandomString(32, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
-  const verifier = generateRandomString(64, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~')
+  const state = generateSecret()
+  const verifier = generateSecret()
   const result = await openWebViewAndInterceptRequest<AuthorizationResult>({
     url: `${AUTHORIZATION_ENDPOINT}?${stringify({
       client_id: CLIENT_ID,

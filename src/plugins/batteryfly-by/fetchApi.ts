@@ -1,5 +1,5 @@
 import { stringify } from 'querystring'
-import { fetch, fetchJson, FetchOptions } from '../../common/network'
+import { fetch, fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { getOptString } from '../../types/get'
 
 const ORIGIN = 'https://batteryfly.app'
@@ -46,9 +46,15 @@ export async function fetchToken (body: Record<string, string>): Promise<unknown
   return response.body
 }
 
+/** The body of a rejected session is not parsed: only the status matters, and the body may be anything. */
+function parseProtectedBody (this: FetchResponse, body: string): unknown {
+  return this.status === 401 ? undefined : parseJson(body)
+}
+
 async function fetchProtected (path: string, accessToken: string, options: Pick<FetchOptions, 'sanitizeResponseLog'> = {}): Promise<unknown> {
   const response = await fetchJson(`${ORIGIN}${path}`, {
     ...options,
+    parse: parseProtectedBody,
     headers: { Authorization: `Bearer ${accessToken}`, 'Accept-Language': 'ru' },
     sanitizeRequestLog: { headers: { Authorization: true } }
   })

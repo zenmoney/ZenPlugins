@@ -52,8 +52,24 @@ describe('BatteryFly OAuth', () => {
       client_id: CLIENT_ID,
       code: 'authorization-code',
       redirect_uri: 'https://batteryfly.app/',
-      code_verifier: 64
+      code_verifier: 43
     })
+  })
+
+  // [model] `Math.random` is predictable, so neither secret may depend on it.
+  it('does not derive the state and the code verifier from Math.random', async () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0)
+    completeLogin(state => `state=${state}&session_state=sso&code=authorization-code`)
+    jest.mocked(fetchApi.fetchToken).mockResolvedValue({ access_token: 'access', refresh_token: 'refresh', expires_in: 300, token_type: 'Bearer' })
+    try {
+      await authorize(() => now)
+      await authorize(() => now)
+      const states = jest.mocked(network.openWebViewAndInterceptRequest).mock.calls.map(([{ url }]) => new URL(url).searchParams.get('state'))
+      const verifiers = jest.mocked(fetchApi.fetchToken).mock.calls.map(([body]) => body.code_verifier)
+      expect(new Set([...states, ...verifiers]).size).toBe(4)
+    } finally {
+      random.mockRestore()
+    }
   })
 
   // [model] The host reports the submitted login form as a navigation with its cookies and body.
