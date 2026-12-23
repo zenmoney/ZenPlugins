@@ -2,6 +2,7 @@ import { convertReceipt } from '../converters'
 import source1 from './convertReceipt-01.html'
 import card from './convertReceipt-02.html'
 import cash from './convertReceipt-03.html'
+import transfer from './convertReceipt-04.html'
 
 // Complete HTML documents as logged after the response sanitizer, Vchasno build 6.
 // Report 265507, response 0: the card is the means of the cashless payment.
@@ -149,5 +150,24 @@ test('retains fractional quantity and the discount attached to the last item', (
         amount: '241.5'
       }
     ]
+  })
+})
+
+// mail_inbound 283910, Vchasno build 7, complete logged HTML response 0.
+test('keeps the printed VAT number and a non-card cashless payment', () => {
+  expect(convertReceipt(transfer)).toEqual({
+    completeness: 'full',
+    currency: 'UAH',
+    operation: 'sale',
+    id: 'aXUmt2B6sUo',
+    issuedAt: { date: '2026-12-21', time: '19:58:25' },
+    totalAmount: '27999',
+    merchant: {
+      name: 'МАГАЗИН Торгова точка',
+      address: 'Одеська область, м. Одеса, Київський район, пр. Небесної Сотні, буд. 2',
+      identifiers: [{ value: '454590813076', countryCode: 'UA', scheme: 'PN' }]
+    },
+    items: [{ name: 'POCO X8 Pro Max 12/512GB Black', quantity: '1', unitPrice: '27999', totalAmount: '27999' }],
+    payments: [{ method: 'cashless', amount: '27999' }]
   })
 })

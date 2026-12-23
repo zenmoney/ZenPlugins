@@ -75,7 +75,7 @@ function printedDetails ($: ReturnType<typeof load>): ReceiptDetails {
   const header = print.children().slice(0, dividers.first().index())
   const name = header.eq(1).text().trim()
   const address = header.eq(2).text().trim()
-  const identifier = header.eq(3).text().trim().match(/^ІД (\d+)$/)
+  const identifier = header.eq(3).text().trim().match(/^(ІД|ПН) (\d+)$/)
   assert(header.length === 4 && name !== '' && address !== '' && identifier !== null, 'Unexpected printed receipt header')
 
   const rows = dividers.eq(0).nextUntil('.pf-fill-2d').not('.pf-fill-20').toArray().map(row => {
@@ -103,7 +103,7 @@ function printedDetails ($: ReturnType<typeof load>): ReceiptDetails {
   assert(due.length === 1 && due[0][2] === 'грн', 'Missing printed receipt total or currency')
   return {
     totalAmount: decimal(due[0][1]),
-    merchant: { name, address, identifiers: [{ value: identifier[1], countryCode: 'UA', scheme: 'ID' }] },
+    merchant: { name, address, identifiers: [{ value: identifier[2], countryCode: 'UA', scheme: identifier[1] === 'ПН' ? 'PN' : 'ID' }] },
     items: convertItems(rows),
     payments
   }
