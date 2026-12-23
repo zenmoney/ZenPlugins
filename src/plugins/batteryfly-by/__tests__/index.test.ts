@@ -23,7 +23,7 @@ describe('BatteryFly entrypoint', () => {
   const topUp = {
     hold: false,
     date: new Date('2026-07-03T10:10:56.165Z'),
-    movements: [{ id: '910004', account: { id: 'batteryfly-by:5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91' }, invoice: null, sum: 10, fee: 0 }],
+    movements: [{ id: '910004', account: { id: 'batteryfly-by:5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91' }, invoice: null, sum: 10, fee: 0 }, { id: null, account: { type: AccountType.ccard, instrument: 'BYN', company: null, syncIds: null }, invoice: null, sum: -10, fee: 0 }],
     merchant: null,
     comment: 'Пополнение банковской картой'
   }

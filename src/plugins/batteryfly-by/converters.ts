@@ -1,9 +1,10 @@
 import { formatChargingSessionComment, joinCommentParts } from '../../common/evCharging'
 import { getArray, getNumber, getOptNumber, getOptString, getString } from '../../types/get'
-import { AccountOrCard, AccountType, Merchant, Transaction } from '../../types/zenmoney'
+import { AccountOrCard, AccountType, Merchant, Movement, Transaction } from '../../types/zenmoney'
 
 const INSTRUMENT = 'BYN'
 const MERCHANT_TITLE = 'BatteryFly'
+const CARD_TOP_UP_SUBTYPE = 'TOPUP'
 
 // History types and subtypes of the web client (`paymentHistoryPage`, chunk 46).
 const WALLET_TYPE = 'ACCOUNT_PAYMENT'
@@ -116,13 +117,28 @@ export function convertAccount (paymentMethods: unknown): AccountOrCard {
 }
 
 function makeMerchant (payment: Payment, session: ChargingSession | undefined): Merchant | null {
-  if (payment.subtype === 'TOPUP') {
+  if (payment.subtype === CARD_TOP_UP_SUBTYPE) {
     // The user tops the wallet up from a card; there is no counterparty.
     return null
   }
   // Station addresses start with the city, `г. Минск, улица Натуралистов, 3`.
   const city = session?.stationAddress?.match(/^г\.\s*([^,]+),/)?.[1] ?? null
   return { title: MERCHANT_TITLE, city, country: null, mcc: null, location: null }
+}
+
+function makeMovements (payment: Payment, accountId: string): [Movement] | [Movement, Movement] {
+  const movement: Movement = { id: payment.id, account: { id: accountId }, invoice: null, sum: payment.balanceAmount, fee: 0 }
+  if (payment.subtype !== CARD_TOP_UP_SUBTYPE) {
+    return [movement]
+  }
+  // The record does not identify the bank card.
+  return [movement, {
+    id: null,
+    account: { type: AccountType.ccard, instrument: INSTRUMENT, company: null, syncIds: null },
+    invoice: null,
+    sum: -payment.balanceAmount,
+    fee: 0
+  }]
 }
 
 function makeSessionComment (session: ChargingSession): string {
@@ -170,7 +186,7 @@ export function convertTransactions (payments: unknown[], sessions: unknown[], a
     transactions.push({
       hold: false,
       date: payment.created,
-      movements: [{ id: payment.id, account: { id: accountId }, invoice: null, sum: payment.balanceAmount, fee: 0 }],
+      movements: makeMovements(payment, accountId),
       merchant: makeMerchant(payment, session),
       comment: makeComment(payment, session)
     })
