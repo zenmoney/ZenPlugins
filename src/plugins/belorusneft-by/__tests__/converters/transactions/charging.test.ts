@@ -1,13 +1,10 @@
+import { formatChargingPeriod } from '../../../../../common/evCharging'
 import { convertTransactions } from '../../../converters'
 
 // Real wallet records with replaced identifiers; see ../../fixtures/provenance.md.
-// Comments show local time, so the zone is fixed to Minsk.
+// Comments show the time of the device, so the expected period is formatted in the zone of the test run.
 describe('charging', () => {
   const accountId = 'belorusneft-by:62b7c45f-265e-41ca-9b85-70dfd40e5a36'
-  const originalTz = process.env.TZ
-
-  beforeAll(() => { process.env.TZ = 'Europe/Minsk' })
-  afterAll(() => { process.env.TZ = originalTz })
 
   // `sumRequired` is the amount held before the charging, `sum` is the final price.
   it('imports a session paid from the wallet at its final price and keeps the city without the station owner', () => {
@@ -139,7 +136,7 @@ describe('charging', () => {
       date: new Date('2026-12-21T09:55:13.495Z'),
       movements: [{ id: '9390029b-b796-453e-a9be-831580600741', account: { id: accountId }, invoice: null, sum: -32.22, fee: 0 }],
       merchant: { title: 'Malanka', city: 'Гомель', country: null, mcc: null, location: null },
-      comment: 'Зарядка · 44.14 кВт·ч по 0.73 BYN/кВт·ч · 57 мин · 2026-12-21 12:55–13:51 · станция №300060312934 · Ул. Косарева 18 (РУП "Белоруснефть-Гомельоблнефтепродукт") · GBT DC'
+      comment: `Зарядка · 44.14 кВт·ч по 0.73 BYN/кВт·ч · 57 мин · ${formatChargingPeriod(new Date('2026-12-21T09:55:00Z'), new Date('2026-12-21T10:51:00Z'))} · станция №300060312934 · Ул. Косарева 18 (РУП "Белоруснефть-Гомельоблнефтепродукт") · GBT DC`
     }])
   })
 
@@ -393,13 +390,13 @@ describe('charging', () => {
       date: new Date('2026-11-21T08:00:17.331Z'),
       movements: [{ id: 'fc97d9e7-a417-4616-a7a1-c5ae231dde45', account: { id: accountId }, invoice: null, sum: -42.87, fee: 0 }],
       merchant: { title: 'Malanka', city: 'Гомель', country: null, mcc: null, location: null },
-      comment: 'Зарядка · 58.72 кВт·ч по 0.73 BYN/кВт·ч · 39 мин · 2026-11-21 11:00–11:39 · станция №300089312739 · ул. Свиридова, 99 (Promservice) · GBT DC'
+      comment: `Зарядка · 58.72 кВт·ч по 0.73 BYN/кВт·ч · 39 мин · ${formatChargingPeriod(new Date('2026-11-21T08:00:00Z'), new Date('2026-11-21T08:39:00Z'))} · станция №300089312739 · ул. Свиридова, 99 (Promservice) · GBT DC`
     }, {
       hold: false,
       date: new Date('2026-11-21T07:30:15.711Z'),
       movements: [{ id: 'af9ac621-0f09-461d-8186-32378b2faf8a', account: { id: accountId }, invoice: null, sum: -4.02, fee: 0 }],
       merchant: { title: 'Malanka', city: 'Гомель', country: null, mcc: null, location: null },
-      comment: 'Зарядка · 5.5 кВт·ч по 0.73 BYN/кВт·ч · 18 мин · 2026-11-21 10:30–10:47 · станция №300097312336 · ул. Свиридова, 15 (Vityaz) · GBT DC'
+      comment: `Зарядка · 5.5 кВт·ч по 0.73 BYN/кВт·ч · 18 мин · ${formatChargingPeriod(new Date('2026-11-21T07:30:00Z'), new Date('2026-11-21T07:47:00Z'))} · станция №300097312336 · ул. Свиридова, 15 (Vityaz) · GBT DC`
     }])
   })
 })
