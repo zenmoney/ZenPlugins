@@ -4,7 +4,7 @@ import { convertTransactions } from '../../../converters'
 describe('top-up', () => {
   const accountId = 'malanka-by:e65dcbf4-d9fd-4ea3-aeea-860bef8a6300'
 
-  it('imports a top-up as wallet income without a counterparty', () => {
+  it('imports a top-up as a transfer from an unknown account', () => {
     expect(convertTransactions({
       paymentTypes: { 0: 'UNDEFINED', 1: 'CARD_CHECK_DEBIT', 2: 'CARD_CHECK_REFUND', 3: 'BALANCE_TOP_UP', 4: 'PAY_SESSION', 5: 'PRE_AUTHORIZE', 6: 'CAPTURE', 7: 'VOID', 8: 'BALANCE_ADJUSTMENT', 9: 'BALANCE_CORPORATE_TO_USER', 10: 'BALANCE_USER_TO_CORPORATE', 11: 'PAY_CERTIFICATE', 12: 'PAY_RESERVATION', 13: 'PAY_SUBSCRIPTION', 14: 'BALANCE_TOP_UP_CERTIFICATE', 15: 'BALANCE_TOP_UP_OPLATI', 16: 'BALANCE_REFUND_OPLATI', 17: 'CANCEL_RESERVATION', 18: 'DOWNTIME_FINE', 19: 'CANCEL_DOWNTIME_FINE', 20: 'LEGACY_BALANCE_TRANSFER' },
       paymentVariants: { 1: 'BALANCE', 2: 'DIRECT', 3: 'SUBSCRIPTION', 4: 'BANK_TRANSFER', 5: 'BANK_CARD' },
@@ -27,7 +27,7 @@ describe('top-up', () => {
     }, accountId)).toEqual([{
       hold: false,
       date: new Date('2026-10-21T05:52:17.067Z'),
-      movements: [{ id: 'a1c5e2f0-6b1d-4c39-9d0e-3f5b7a1d2c40', account: { id: accountId }, invoice: null, sum: 200, fee: 0 }],
+      movements: [{ id: 'a1c5e2f0-6b1d-4c39-9d0e-3f5b7a1d2c40', account: { id: accountId }, invoice: null, sum: 200, fee: 0 }, { id: null, account: { type: null, instrument: 'BYN', company: null, syncIds: null }, invoice: null, sum: -200, fee: 0 }],
       merchant: null,
       comment: 'Пополнение баланса'
     }])

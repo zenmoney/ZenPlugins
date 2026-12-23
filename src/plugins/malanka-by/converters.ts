@@ -1,6 +1,6 @@
 import { formatChargingSessionComment, joinCommentParts } from '../../common/evCharging'
 import { getBoolean, getNumber, getOptNumber, getOptString, getString } from '../../types/get'
-import { AccountOrCard, AccountType, Merchant, Transaction } from '../../types/zenmoney'
+import { AccountOrCard, AccountType, Merchant, Movement, Transaction } from '../../types/zenmoney'
 import { WalletHistory } from './models'
 
 const INSTRUMENT = 'BYN'
@@ -205,6 +205,22 @@ function makeMerchant (payment: Payment, session: ChargingSession | undefined): 
   }
 }
 
+function makeMovements (payment: Payment, accountId: string): [Movement] | [Movement, Movement] {
+  const sum = money(payment.debit ? payment.amount : -payment.amount)
+  const movement: Movement = { id: payment.id, account: { id: accountId }, invoice: null, sum, fee: 0 }
+  if (!TOP_UP_PAYMENT_TYPES.has(payment.paymentType)) {
+    return [movement]
+  }
+  // The record does not identify the card or the Oplati wallet.
+  return [movement, {
+    id: null,
+    account: { type: null, instrument: INSTRUMENT, company: null, syncIds: null },
+    invoice: null,
+    sum: -sum,
+    fee: 0
+  }]
+}
+
 function makeSessionComment (payment: Payment, session: ChargingSession): string {
   const discount = session.discount ?? 0
   const price = (session.bill ?? payment.amount) + discount
@@ -280,13 +296,7 @@ export function convertTransactions (history: WalletHistory, accountId: string):
     transactions.push({
       hold: false,
       date: payment.time,
-      movements: [{
-        id: payment.id,
-        account: { id: accountId },
-        invoice: null,
-        sum: money(payment.debit ? payment.amount : -payment.amount),
-        fee: 0
-      }],
+      movements: makeMovements(payment, accountId),
       merchant: makeMerchant(payment, session),
       comment: makeComment(payment, session, paymentTypes, variants)
     })

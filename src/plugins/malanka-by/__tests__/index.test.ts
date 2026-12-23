@@ -51,7 +51,7 @@ describe('Malanka entrypoint', () => {
       transactions: [{
         hold: false,
         date: new Date('2026-10-21T05:52:17.067Z'),
-        movements: [{ id: 'p1', account: { id: 'malanka-by:user-1' }, invoice: null, sum: 200, fee: 0 }],
+        movements: [{ id: 'p1', account: { id: 'malanka-by:user-1' }, invoice: null, sum: 200, fee: 0 }, { id: null, account: { type: null, instrument: 'BYN', company: null, syncIds: null }, invoice: null, sum: -200, fee: 0 }],
         merchant: null,
         comment: 'Пополнение баланса'
       }]
