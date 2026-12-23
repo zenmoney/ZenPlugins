@@ -20,9 +20,15 @@ export async function fetchLogin (login: string, password: string): Promise<Fetc
   })
 }
 
+/** The body of a rejected session is not parsed: only the status matters, and the body may be anything. */
+function parseProtectedBody (this: FetchResponse, body: string): unknown {
+  return this.status === 401 || body === '' ? undefined : JSON.parse(body)
+}
+
 async function fetchProtected (path: string, token: string, options: FetchOptions = {}): Promise<unknown> {
   const response = await fetchJson(API_URL + path, {
     ...options,
+    parse: parseProtectedBody,
     headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'ru' },
     sanitizeRequestLog: { headers: { Authorization: true } }
   })

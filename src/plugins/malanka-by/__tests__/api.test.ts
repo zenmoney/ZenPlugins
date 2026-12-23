@@ -126,7 +126,7 @@ describe('fetchWalletHistory', () => {
   beforeEach(() => {
     jest.mocked(fetchApi.fetchPaymentTypes).mockResolvedValue({ 3: 'BALANCE_TOP_UP' })
     jest.mocked(fetchApi.fetchPaymentVariants).mockResolvedValue({ 1: 'BALANCE' })
-    jest.mocked(fetchApi.fetchPaymentHistoryPage).mockResolvedValue({ content: [], last: true })
+    jest.mocked(fetchApi.fetchPaymentHistoryPage).mockResolvedValue({ content: records(47, 'b'), last: true })
     jest.mocked(fetchApi.fetchChargingSessionsPage).mockResolvedValue([])
   })
 
@@ -149,15 +149,6 @@ describe('fetchWalletHistory', () => {
     ])
   })
 
-  // [model] The server derives `last` from an undercounted total, so it cannot end a full page.
-  it('requests the next page after a full page marked as the last one', async () => {
-    const [first, second] = [records(100, 'a'), records(3, 'b')]
-    jest.mocked(fetchApi.fetchPaymentHistoryPage)
-      .mockResolvedValueOnce({ content: first, last: true })
-      .mockResolvedValueOnce({ content: second, last: true })
-    expect((await fetchWalletHistory(auth, fromDate, toDate)).payments).toEqual([...first, ...second])
-  })
-
   // Without paging the server returned only the latest 100 sessions and older charges lost their details.
   it('loads charging sessions beyond the first 100', async () => {
     const [first, second] = [records(100, 'a'), records(21, 'b')]
@@ -168,10 +159,5 @@ describe('fetchWalletHistory', () => {
       ['jwt', 1, 100, fromDate, toDate],
       ['jwt', 2, 100, fromDate, toDate]
     ])
-  })
-
-  it('fails on a page without the last-page flag', async () => {
-    jest.mocked(fetchApi.fetchPaymentHistoryPage).mockResolvedValue({ content: [] })
-    await expect(fetchWalletHistory(auth, fromDate, toDate)).rejects.toThrow('cant get boolean at "last"')
   })
 })

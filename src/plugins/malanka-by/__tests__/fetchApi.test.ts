@@ -47,9 +47,17 @@ describe('Malanka transport', () => {
     expect(fetchMock.lastUrl()).toBe('https://apigateway.malankabn.by/central-system/api/v1/device-session-histories/all?timeFrom=2024-01-01T00%3A00%3A00.000Z&timeTo=2026-12-23T08%3A58%3A50.467Z&page=1&size=100')
   })
 
-  it('reports an expired token with HTTP 401 as a rejected session', async () => {
+  // The server answers an invalid token with an empty body.
+  it('reports HTTP 401 as a rejected session', async () => {
     jest.spyOn(console, 'debug').mockImplementation(() => {})
-    fetchMock.get('https://apigateway.malankabn.by/payment/balance/', { status: 401, body: { error: 'Unauthorized' } })
+    fetchMock.get('https://apigateway.malankabn.by/payment/balance/', { status: 401, body: '' })
+    await expect(fetchBalance('expired-jwt')).rejects.toBeInstanceOf(SessionRejectedError)
+  })
+
+  // [model] The status decides before the body is parsed.
+  it('recognizes a rejected session behind a body that is not JSON', async () => {
+    jest.spyOn(console, 'debug').mockImplementation(() => {})
+    fetchMock.get('https://apigateway.malankabn.by/payment/balance/', { status: 401, body: 'not json' })
     await expect(fetchBalance('expired-jwt')).rejects.toBeInstanceOf(SessionRejectedError)
   })
 
