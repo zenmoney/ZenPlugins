@@ -1,4 +1,4 @@
-import { TemporaryError, InvalidLoginOrPasswordError } from '../../errors'
+import { TemporaryError } from '../../errors'
 import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { generateRandomString } from '../../common/utils'
 import get, { getOptBoolean, getOptNumber, getOptString } from '../../types/get'
@@ -236,9 +236,14 @@ export async function authInitiate ({ login, password }: Preferences): Promise<A
     body: payload,
     sanitizeRequestLog: { body: { username: true, password: true } }
   })
-  if (response.status !== 200) {
-    throw new InvalidLoginOrPasswordError('Invalid username or password!')
-  }
+  const operationId = getOptString(response.body, 'data.operationId')
+  console.assert(response.status === 200 && operationId !== undefined && operationId.length > 0 &&
+    getOptBoolean(response.body, 'data.requires2FA') !== undefined,
+  'Unexpected Credo authentication initiation response', {
+    status: response.status,
+    errorCode: getOptString(response.body, 'errorCode'),
+    state: getOptString(response.body, 'state')
+  })
   const result = response.body as AuthInitiateResponse
   return result
 }
