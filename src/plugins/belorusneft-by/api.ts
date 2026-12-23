@@ -13,7 +13,7 @@ import {
   isCustomerParameter,
   SessionRejectedError
 } from './fetchApi'
-import { Auth, Preferences, Wallet, WalletHistory } from './models'
+import { Auth, MAX_SESSION_DELAY_MS, Preferences, Wallet, WalletHistory } from './models'
 
 const ORDERS_PAGE_SIZE = 50
 const SESSIONS_PAGE_SIZE = 100
@@ -27,14 +27,16 @@ export function parseSavedAuth (value: unknown): Auth | undefined {
 /** International form of the number; local Belarusian forms `80 29 …` and `29 …` are accepted too. */
 export function parsePhone (value: string): string {
   const digits = value.replace(/\D/g, '')
-  if (/^\d{9}$/.test(digits)) {
-    return `+375${digits}`
-  }
-  if (/^80\d{9}$/.test(digits)) {
-    return `+375${digits.slice(2)}`
-  }
-  if (/^375\d{9}$/.test(digits) || (value.trim().startsWith('+') && !digits.startsWith('375') && /^\d{8,15}$/.test(digits))) {
+  if (value.trim().startsWith('+')) {
+    if (digits.startsWith('375') ? digits.length === 12 : /^\d{8,15}$/.test(digits)) {
+      return `+${digits}`
+    }
+  } else if (/^375\d{9}$/.test(digits)) {
     return `+${digits}`
+  } else if (/^\d{9}$/.test(digits)) {
+    return `+375${digits}`
+  } else if (/^80\d{9}$/.test(digits)) {
+    return `+375${digits.slice(2)}`
   }
   throw new InvalidPreferencesError('Проверьте номер телефона в настройках подключения. Пример: +375291234567.')
 }
@@ -151,7 +153,7 @@ function withoutCustomerData (order: unknown): object {
   }
 }
 
-async function fetchOrders (token: string, fromDate: Date, toDate: Date): Promise<unknown[]> {
+async function fetchOrders (token: string, fromDate: Date, toDate: Date | undefined): Promise<unknown[]> {
   const orders: unknown[] = []
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const content = getArray(await fetchOrdersPage(token, page, ORDERS_PAGE_SIZE), 'data').map(withoutCustomerData)
@@ -160,7 +162,7 @@ async function fetchOrders (token: string, fromDate: Date, toDate: Date): Promis
       // An order created between two requests shifts the pages and repeats a record.
       return uniqBy(orders, 'id').filter(order => {
         const time = getOrderTime(order)
-        return time >= fromDate.getTime() && time <= toDate.getTime()
+        return time >= fromDate.getTime() && (toDate === undefined || time <= toDate.getTime())
       })
     }
   }
@@ -180,9 +182,14 @@ async function fetchSessions (token: string, fromDate: Date, toDate: Date): Prom
   throw new Error(`Malanka charging sessions exceeded ${MAX_PAGES} pages`)
 }
 
-export async function fetchWalletHistory ({ token }: Auth, fromDate: Date, toDate: Date): Promise<WalletHistory> {
+export async function fetchWalletHistory ({ token }: Auth, fromDate: Date, toDate?: Date): Promise<WalletHistory> {
   const orders = await fetchOrders(token, fromDate, toDate)
   // Only the charging service knows the stations; customers who never charge may be unknown to it.
   const hasCharging = orders.some(order => get(order, 'processType') === 'GoodsEvc')
-  return { orders, chargingSessions: hasCharging ? await fetchSessions(token, fromDate, toDate) : [] }
+  if (!hasCharging) {
+    return { orders, chargingSessions: [] }
+  }
+  // The sessions request needs an explicit end, and a session starts later than its order.
+  const lastStart = toDate === undefined ? Date.now() : Math.min(Date.now(), toDate.getTime() + MAX_SESSION_DELAY_MS)
+  return { orders, chargingSessions: await fetchSessions(token, fromDate, new Date(lastStart)) }
 }

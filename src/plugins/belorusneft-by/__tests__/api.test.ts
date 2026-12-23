@@ -36,7 +36,9 @@ describe('parsePhone', () => {
     ['+375 (29) 000-00-00', '+375290000000'],
     ['80290000000', '+375290000000'],
     ['290000000', '+375290000000'],
-    ['+48500000000', '+48500000000']
+    ['375290000000', '+375290000000'],
+    ['+48500000000', '+48500000000'],
+    ['+298200000', '+298200000']
   ])('reads %s', (value, expected) => {
     expect(parsePhone(value)).toBe(expected)
   })
@@ -186,9 +188,20 @@ describe('wallet data', () => {
     const { chargingSessions } = await fetchWalletHistory(auth, fromDate, toDate)
     expect(chargingSessions).toHaveLength(101)
     expect(jest.mocked(fetchApi.fetchChargingSessionsPage).mock.calls).toEqual([
-      ['session', 1, 100, fromDate, toDate],
-      ['session', 2, 100, fromDate, toDate]
+      // A session starts a few seconds after its order, possibly outside the interval.
+      ['session', 1, 100, fromDate, new Date('2026-11-30T00:05:00.000Z')],
+      ['session', 2, 100, fromDate, new Date('2026-11-30T00:05:00.000Z')]
     ])
+  })
+
+  it('does not cut orders by the device clock when the interval has no end', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-11-21T08:00:00.000Z').getTime())
+    const order = { id: 'order', processType: 'GoodsEvc', dateTime: '2026-11-21T08:00:17.0000000+00:00', parameters: [] }
+    jest.mocked(fetchApi.fetchOrdersPage).mockResolvedValue({ data: [order] })
+    jest.mocked(fetchApi.fetchChargingSessionsPage).mockResolvedValue([])
+    const { orders } = await fetchWalletHistory(auth, fromDate)
+    expect(orders).toEqual([order])
+    expect(jest.mocked(fetchApi.fetchChargingSessionsPage).mock.calls).toEqual([['session', 1, 100, fromDate, new Date('2026-11-21T08:00:00.000Z')]])
   })
 
   it('removes the personal data that conversion assertions could log', async () => {

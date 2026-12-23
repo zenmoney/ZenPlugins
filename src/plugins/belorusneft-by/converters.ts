@@ -1,15 +1,13 @@
 import { formatChargingSessionComment, joinCommentParts } from '../../common/evCharging'
 import { getArray, getNumber, getOptArray, getOptNumber, getOptString, getString } from '../../types/get'
 import { AccountOrCard, AccountType, Merchant, Movement, Transaction } from '../../types/zenmoney'
-import { Wallet, WalletHistory } from './models'
+import { MAX_SESSION_DELAY_MS, Wallet, WalletHistory } from './models'
 
 const INSTRUMENT = 'BYN'
 const WALLET_CARD_TYPE = 'Balance'
 // One merchant per network, so that Zenmoney does not treat every station as a new one.
 const CHARGING_MERCHANT_TITLE = 'Malanka'
 const FUEL_MERCHANT_TITLE = 'Белоруснефть'
-// The order is created 2–5 seconds before its charging session starts.
-const MAX_SESSION_DELAY_MS = 5 * 60 * 1000
 
 // Whether an order in this status has moved money; the names come from the web client.
 // `Payed` and `Completing` orders still hold the requested amount.
@@ -153,10 +151,13 @@ function findChargingSession (order: Order, sessions: ChargingSession[]): Chargi
   })
 }
 
-/** City without the settlement mark and the station owner, `г. Гомель, (РУП "…")` as `Гомель`. */
-function cleanCity (value: string | undefined): string | null {
-  const city = value?.replace(/\s*,?\s*\(РУП [^)]*\)$/, '').replace(/^г\.\s*/, '').trim() ?? ''
-  return city === '' ? null : city
+/**
+ * City without the settlement mark and the station owner, `г. Гомель, (РУП "…")` as `Гомель`.
+ * When the field holds only the owner, the city is in the street, `АЗС №20, г. Гомель, ул. Хатаевича`.
+ */
+function getCity (session: ChargingSession | undefined): string | null {
+  const city = session?.city?.replace(/\s*,?\s*\(РУП [^)]*\)$/, '').replace(/^г\.\s*/, '').trim() ?? ''
+  return city !== '' ? city : session?.street?.match(/(?:^|,\s*)г\.\s*([^,]+)/)?.[1].trim() ?? null
 }
 
 /** Station names often consist of the address, `ул. Свиридова, 99 (Promservice)`. */
@@ -187,7 +188,7 @@ function describeCharging (order: Order, session: ChargingSession | undefined): 
   const product = order.products.length === 1 ? order.products[0] : undefined
   const startedAt = session?.startTime
   return {
-    merchant: makeMerchant(CHARGING_MERCHANT_TITLE, cleanCity(session?.city)),
+    merchant: makeMerchant(CHARGING_MERCHANT_TITLE, getCity(session)),
     comment: formatChargingSessionComment({
       energyKwh: product?.count,
       pricePerKwh: product?.price,

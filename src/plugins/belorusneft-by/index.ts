@@ -17,7 +17,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
     if (ZenMoney.isAccountSkipped(account.id)) {
       return { accounts: [account], transactions: [] }
     }
-    const history = await fetchWalletHistory(auth, fromDate, toDate ?? new Date())
+    const history = await fetchWalletHistory(auth, fromDate, toDate ?? undefined)
     return { accounts: [account], transactions: convertTransactions(history, account.id) }
   })
 }
