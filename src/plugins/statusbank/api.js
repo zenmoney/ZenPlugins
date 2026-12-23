@@ -104,7 +104,12 @@ export async function fetchAccounts (sid) {
   const accounts = []
   if (cardProducts.length > 0) {
     for (const account of cardProducts) {
-      const accountOperationsExecutionId = account.Action.filter((action) => action !== null).filter((action) => action.Type[0] === 'Group$MS$4')[0].Id[0]
+      const operations = account.Action.find(action => action?.Type?.[0] === 'Group$MS$4')
+      const accountOperationsExecutionId = operations.Id[0]
+      // Some cards explicitly offer only the statement. A missing or unfamiliar
+      // lookup is not evidence that the latest operations source is unavailable.
+      const actions = operations.Parameter?.find(parameter => parameter.Id?.[0] === 'SubActionId')?.Lookup?.[0]?.Item
+      const statementOnly = actions?.length === 1 && actions[0]._ === '13485'
       const [statementResp, lastTrxResp] = await Promise.all([
         // To receive transactions as statement for days up to last working day
         fetchApi(BASE_URL,
@@ -119,8 +124,10 @@ export async function fetchAccounts (sid) {
           '   </ExecuteAction>\r\n' +
           '</BS_Request>\r\n', {}, response => true, message => new InvalidPreferencesError('bad request')),
         // To receive latest transactions
-        fetchApi(BASE_URL,
-          '<BS_Request>\r\n' +
+        statementOnly
+          ? null
+          : fetchApi(BASE_URL,
+            '<BS_Request>\r\n' +
           '   <TerminalId>stbank.ibank</TerminalId>\r\n' +
           '   <TerminalTime>' + terminalTime() + '</TerminalTime>\r\n' +
           '   <Session SID="' + sid + '" IpAddress="" Prolong="Y"/>\r\n' +
@@ -134,7 +141,7 @@ export async function fetchAccounts (sid) {
       accounts.push({
         ...account,
         statementExecutionId: statementResp.BS_Response.ExecuteAction.Action.Id,
-        lastTrxExecutionId: lastTrxResp.BS_Response.ExecuteAction.Action.Id
+        lastTrxExecutionId: statementOnly ? null : lastTrxResp.BS_Response.ExecuteAction.Action.Id
       })
     }
   }
