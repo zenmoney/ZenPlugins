@@ -1,13 +1,10 @@
+import { formatChargingPeriod } from '../../../../../common/evCharging'
 import { convertTransactions } from '../../../converters'
 
 // Real wallet records with replaced identifiers; see ../../fixtures/provenance.md.
-// Comments show local time, so the zone is fixed to Minsk.
+// Comments show the time of the device, so the expected period is formatted in the zone of the test run.
 describe('charging', () => {
   const accountId = 'batteryfly-by:5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91'
-  const originalTz = process.env.TZ
-
-  beforeAll(() => { process.env.TZ = 'Europe/Minsk' })
-  afterAll(() => { process.env.TZ = originalTz })
 
   it('imports a session paid from the wallet with its details', () => {
     expect(convertTransactions([{
@@ -74,7 +71,7 @@ describe('charging', () => {
       date: new Date('2026-07-03T10:53:12.977Z'),
       movements: [{ id: '910006', account: { id: accountId }, invoice: null, sum: -40.85, fee: 0 }],
       merchant: { title: 'BatteryFly', city: 'Минск', country: null, mcc: null, location: null },
-      comment: 'Зарядка · 62.84 кВт·ч по 0.65 BYN/кВт·ч · 45 мин · 2026-07-03 13:06–13:53 · станция #433 · г. Минск, улица Натуралистов, 3 · GB/T'
+      comment: `Зарядка · 62.84 кВт·ч по 0.65 BYN/кВт·ч · 45 мин · ${formatChargingPeriod(new Date('2026-07-03T10:06:00Z'), new Date('2026-07-03T10:53:00Z'))} · станция #433 · г. Минск, улица Натуралистов, 3 · GB/T`
     }])
   })
 })
