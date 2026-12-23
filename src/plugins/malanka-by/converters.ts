@@ -167,10 +167,13 @@ function isWalletPayment (payment: Payment, session: ChargingSession | undefined
   return variant === WALLET_VARIANT
 }
 
-/** City without the station owner and the settlement mark, `г. Гомель, (РУП "…")` as `Гомель`. */
-function cleanCity (value: string | undefined): string | null {
-  const city = value?.replace(/\s*,?\s*\(РУП [^)]*\)$/, '').replace(/^г\.\s*/, '').trim() ?? ''
-  return city === '' ? null : city
+/**
+ * City without the settlement mark and the station owner, `г. Гомель, (РУП "…")` as `Гомель`.
+ * When the field holds only the owner, the city is in the street, `АЗС №20, г. Гомель, ул. Хатаевича`.
+ */
+function getCity (session: ChargingSession | undefined): string | null {
+  const city = session?.city?.replace(/\s*,?\s*\(РУП [^)]*\)$/, '').replace(/^г\.\s*/, '').trim() ?? ''
+  return city !== '' ? city : session?.street?.match(/(?:^|,\s*)г\.\s*([^,]+)/)?.[1].trim() ?? null
 }
 
 /** Station names often consist of the address, `ул. Свиридова, 99 (Promservice)`. */
@@ -195,7 +198,7 @@ function makeMerchant (payment: Payment, session: ChargingSession | undefined): 
   }
   return {
     title: MERCHANT_TITLE,
-    city: cleanCity(session?.city),
+    city: getCity(session),
     country: null,
     mcc: null,
     location: null

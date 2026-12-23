@@ -52,7 +52,7 @@ describe('charging', () => {
       hold: false,
       date: new Date('2026-11-10T12:46:55.092Z'),
       movements: [{ id: '3f9a7c2e-5b1d-4e8f-a6c4-2d0b9e7f1a35', account: { id: accountId }, invoice: null, sum: -20.28, fee: 0 }],
-      merchant: { title: 'Malanka', city: null, country: null, mcc: null, location: null },
+      merchant: { title: 'Malanka', city: 'Гомель', country: null, mcc: null, location: null },
       comment: `Зарядка · 29.84 кВт·ч по 0.73 BYN/кВт·ч · Скидка 1.50 BYN · 47 мин · ${formatChargingPeriod(new Date('2026-11-10T11:59:00Z'), new Date('2026-11-10T12:46:00Z'))} · станция №300005313135 · АЗС №20 (РУП "Белоруснефть-Гомельоблнефтепродукт") · АЗС №20, г. Гомель, ул. Хатаевича, 40 · GBT DC`
     }])
   })
