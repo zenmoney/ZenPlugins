@@ -171,7 +171,7 @@ describe('Iskra API', () => {
     })
     const [, refreshRequest] = fetchMock.lastCall(`${BASE_URL}user/v1/oauth/refresh`)
     expect(refreshRequest.headers).toMatchObject({
-      'user-agent': 'Android/GOOGLE/16/samsung/SM-S948B/1.12.0',
+      'user-agent': 'Android/GOOGLE/16/samsung/SM-S948B/1.12.2',
       'accept-language': 'RU'
     })
     expect(pluginData.saveDataRequested).toBe(true)
