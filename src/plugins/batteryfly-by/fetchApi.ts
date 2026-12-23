@@ -46,17 +46,6 @@ export async function fetchToken (body: Record<string, string>): Promise<unknown
   return response.body
 }
 
-export async function fetchUserInfo (accessToken: string): Promise<unknown> {
-  const response = await fetch(`${OPENID_CONNECT}/userinfo`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
-    parse: parseJson,
-    sanitizeRequestLog: { headers: { Authorization: true } },
-    sanitizeResponseLog: { body: { name: true, given_name: true, family_name: true, preferred_username: true, email: true, phone_number: true } }
-  })
-  console.assert(response.ok, 'BatteryFly user info request failed', { status: response.status })
-  return response.body
-}
-
 async function fetchProtected (path: string, accessToken: string, options: Pick<FetchOptions, 'sanitizeResponseLog'> = {}): Promise<unknown> {
   const response = await fetchJson(`${ORIGIN}${path}`, {
     ...options,

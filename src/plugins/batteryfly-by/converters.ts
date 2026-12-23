@@ -34,7 +34,7 @@ interface Payment {
 
 interface ChargingSession {
   id: string
-  created?: Date
+  startTime?: Date
   stopTime?: Date
   finalPrice?: number
   finalAmount?: number
@@ -83,11 +83,12 @@ function parsePayment (record: unknown): Payment {
 function parseChargingSession (record: unknown): ChargingSession {
   const id = getOptText(record, 'id')
   console.assert(id !== undefined, 'BatteryFly charging session has no id', record)
-  const created = getOptString(record, 'created')
+  // The record is created before the charging starts.
+  const startTime = getOptString(record, 'startTime') ?? getOptString(record, 'created')
   const stopTime = getOptString(record, 'stopTime')
   return {
     id: id as string,
-    created: created === undefined ? undefined : parseDate(created, 'session start'),
+    startTime: startTime === undefined ? undefined : parseDate(startTime, 'session start'),
     stopTime: stopTime === undefined ? undefined : parseDate(stopTime, 'session stop'),
     finalPrice: getOptFiniteNumber(record, 'finalPrice'),
     finalAmount: getOptFiniteNumber(record, 'finalAmount'),
@@ -126,7 +127,7 @@ function makeMerchant (payment: Payment, session: ChargingSession | undefined): 
 
 function makeSessionComment (session: ChargingSession): string {
   const durationSeconds = session.duration === undefined ? undefined : session.duration * 60
-  const startedAt = session.created
+  const startedAt = session.startTime
   return formatChargingSessionComment({
     energyKwh: session.finalAmount,
     pricePerKwh: session.finalPrice !== undefined && session.finalPrice > 0 && session.finalAmount !== undefined && session.finalAmount > 0

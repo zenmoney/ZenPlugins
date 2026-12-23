@@ -17,10 +17,10 @@ const { fetchPayments, withAuth }: typeof import('../api') = jest.requireActual(
 // invalid_grant leads to the interactive login, and every new token is persisted before any work.
 describe('withAuth', () => {
   const now = (): number => 1774000000000
-  const fresh = { accessToken: 'saved-access', refreshToken: 'saved-refresh', expiresAt: 1774000600000, userId: 'user-1' }
+  const fresh = { accessToken: 'saved-access', refreshToken: 'saved-refresh', expiresAt: 1774000600000 }
   const expired = { ...fresh, expiresAt: 1773999000000 }
-  const refreshed = { accessToken: 'new-access', refreshToken: 'new-refresh', expiresAt: 1774000300000, userId: 'user-1' }
-  const authorized = { accessToken: 'login-access', refreshToken: 'login-refresh', expiresAt: 1774000300000, userId: 'user-1' }
+  const refreshed = { accessToken: 'new-access', refreshToken: 'new-refresh', expiresAt: 1774000300000 }
+  const authorized = { accessToken: 'login-access', refreshToken: 'login-refresh', expiresAt: 1774000300000 }
 
   beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => {}))
   afterEach(() => {
@@ -81,7 +81,7 @@ describe('withAuth', () => {
 
 // [model] History paging: every 30-day range is read until `totalElements` items arrived.
 describe('fetchPayments', () => {
-  const auth = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 1774000600000, userId: 'user-1' }
+  const auth = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 1774000600000 }
 
   afterEach(() => jest.resetAllMocks())
 
@@ -95,8 +95,8 @@ describe('fetchPayments', () => {
 
     expect(payments).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
     expect(jest.mocked(fetchApi.fetchAccountHistoryPage).mock.calls).toEqual([
-      ['access', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-30T23:59:59.999Z'), 0],
-      ['access', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-30T23:59:59.999Z'), 1],
+      ['access', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-31T00:00:00.000Z'), 0],
+      ['access', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-01-31T00:00:00.000Z'), 1],
       ['access', new Date('2026-01-31T00:00:00.000Z'), new Date('2026-01-31T00:00:00.000Z'), 0]
     ])
   })

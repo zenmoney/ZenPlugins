@@ -5,5 +5,4 @@ export interface Auth {
   refreshToken: string
   /** Access token expiry, epoch milliseconds. */
   expiresAt: number
-  userId: string
 }

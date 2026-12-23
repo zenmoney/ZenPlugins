@@ -4,7 +4,7 @@ import { openWebViewAndInterceptRequest } from '../../common/network'
 import { generateRandomString } from '../../common/utils'
 import { TemporaryError } from '../../errors'
 import { getOptNumber, getOptString } from '../../types/get'
-import { AUTHORIZATION_ENDPOINT, fetchToken, fetchUserInfo, REDIRECT_URI } from './fetchApi'
+import { AUTHORIZATION_ENDPOINT, fetchToken, REDIRECT_URI } from './fetchApi'
 import { Auth } from './models'
 
 // Client of the BatteryFly web app (`clientId` in its Keycloak settings).
@@ -17,9 +17,8 @@ export function parseSavedAuth (value: unknown): Auth | undefined {
   const accessToken = getOptString(value, 'accessToken')
   const refreshToken = getOptString(value, 'refreshToken')
   const expiresAt = getOptNumber(value, 'expiresAt')
-  const userId = getOptString(value, 'userId')
-  return accessToken !== undefined && refreshToken !== undefined && expiresAt !== undefined && userId !== undefined
-    ? { accessToken, refreshToken, expiresAt, userId }
+  return accessToken !== undefined && refreshToken !== undefined && expiresAt !== undefined
+    ? { accessToken, refreshToken, expiresAt }
     : undefined
 }
 
@@ -27,7 +26,7 @@ export function isAccessTokenFresh (auth: Auth, now: number): boolean {
   return auth.expiresAt > now + EXPIRY_SAFETY_MARGIN_MS
 }
 
-function toAuth (tokenResponse: unknown, userId: string, now: number): Auth {
+function toAuth (tokenResponse: unknown, now: number): Auth {
   const accessToken = getOptString(tokenResponse, 'access_token')
   const refreshToken = getOptString(tokenResponse, 'refresh_token')
   const expiresIn = getOptNumber(tokenResponse, 'expires_in')
@@ -36,13 +35,13 @@ function toAuth (tokenResponse: unknown, userId: string, now: number): Auth {
     hasRefreshToken: refreshToken !== undefined,
     expiresIn
   })
-  return { accessToken: accessToken as string, refreshToken: refreshToken as string, expiresAt: now + (expiresIn as number) * 1000, userId }
+  return { accessToken: accessToken as string, refreshToken: refreshToken as string, expiresAt: now + (expiresIn as number) * 1000 }
 }
 
 /** Exchange the refresh token; throws `GrantRejectedError` when Keycloak no longer accepts it. */
 export async function refreshAuth (auth: Auth, now: number): Promise<Auth> {
   const response = await fetchToken({ grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: auth.refreshToken })
-  return toAuth(response, auth.userId, now)
+  return toAuth(response, now)
 }
 
 export function createCodeChallenge (verifier: string): string {
@@ -86,7 +85,12 @@ export async function authorize (now: () => number): Promise<Auth> {
       state,
       ui_locales: 'ru'
     })}`,
-    sanitizeRequestLog: { url: { query: { code_challenge: true, state: true, code: true, session_state: true } } },
+    // The host may log every navigation of the login page: its cookies and the submitted login form.
+    sanitizeRequestLog: {
+      url: { query: { code_challenge: true, state: true, code: true, session_state: true, session_code: true } },
+      headers: { Cookie: true, Authorization: true },
+      body: true
+    },
     intercept: request => parseAuthorizationResult(request.url, state)
   })
   if (result == null) {
@@ -103,8 +107,5 @@ export async function authorize (now: () => number): Promise<Auth> {
     redirect_uri: REDIRECT_URI,
     code_verifier: verifier
   })
-  const auth = toAuth(tokenResponse, '', now())
-  const userId = getOptString(await fetchUserInfo(auth.accessToken), 'sub')
-  console.assert(userId !== undefined && userId !== '', 'BatteryFly user info has no subject')
-  return { ...auth, userId: userId as string }
+  return toAuth(tokenResponse, now())
 }

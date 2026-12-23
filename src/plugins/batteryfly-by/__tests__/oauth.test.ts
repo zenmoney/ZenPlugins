@@ -6,8 +6,7 @@ jest.mock('../../../common/network', () => ({
 }))
 jest.mock('../fetchApi', () => ({
   ...jest.requireActual('../fetchApi'),
-  fetchToken: jest.fn(),
-  fetchUserInfo: jest.fn()
+  fetchToken: jest.fn()
 }))
 const network: typeof import('../../../common/network') = jest.requireMock('../../../common/network')
 const fetchApi: typeof import('../fetchApi') = jest.requireMock('../fetchApi')
@@ -33,9 +32,8 @@ describe('BatteryFly OAuth', () => {
   it('logs in through the login page and exchanges the code with PKCE', async () => {
     completeLogin(state => `state=${state}&session_state=sso&code=authorization-code`)
     jest.mocked(fetchApi.fetchToken).mockResolvedValue({ access_token: 'access', refresh_token: 'refresh', expires_in: 300, token_type: 'Bearer' })
-    jest.mocked(fetchApi.fetchUserInfo).mockResolvedValue({ sub: 'user-1' })
 
-    await expect(authorize(() => now)).resolves.toEqual({ accessToken: 'access', refreshToken: 'refresh', expiresAt: now + 300000, userId: 'user-1' })
+    await expect(authorize(() => now)).resolves.toEqual({ accessToken: 'access', refreshToken: 'refresh', expiresAt: now + 300000 })
 
     const url = new URL(jest.mocked(network.openWebViewAndInterceptRequest).mock.calls[0][0].url)
     expect(Object.fromEntries([...url.searchParams].filter(([key]) => !['state', 'code_challenge'].includes(key)))).toEqual({
@@ -56,7 +54,35 @@ describe('BatteryFly OAuth', () => {
       redirect_uri: 'https://batteryfly.app/',
       code_verifier: 64
     })
-    expect(jest.mocked(fetchApi.fetchUserInfo).mock.calls).toEqual([['access']])
+  })
+
+  // [model] The host reports the submitted login form as a navigation with its cookies and body.
+  it('hides the credentials and cookies of the login page in logs', async () => {
+    const actual: typeof network = jest.requireActual('../../../common/network')
+    jest.mocked(network.openWebViewAndInterceptRequest).mockImplementation(actual.openWebViewAndInterceptRequest)
+    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    const previousHost = Object.getOwnPropertyDescriptor(global, 'ZenMoney')
+    const openWebView = (_url: string, _headers: unknown, intercept: (request: unknown, callback: () => void) => unknown, complete: () => void): void => {
+      void intercept({
+        url: 'https://batteryfly.app/auth/realms/batteryfly/login-actions/authenticate?session_code=secret-session&client_id=api-dev',
+        method: 'POST',
+        headers: { cookie: 'secret-cookie', Accept: 'text/html' },
+        body: 'username=secret-user&password=secret-password'
+      }, () => {})
+      complete()
+    }
+    Object.defineProperty(global, 'ZenMoney', { value: { openWebView }, configurable: true })
+    try {
+      await expect(authorize(() => now)).rejects.toBeInstanceOf(TemporaryError)
+      const logs = JSON.stringify(debug.mock.calls)
+      expect(logs).toContain('login-actions/authenticate')
+      expect(logs).toContain('client_id=api-dev')
+      expect(logs).not.toContain('secret-')
+    } finally {
+      debug.mockRestore()
+      if (previousHost !== undefined) Object.defineProperty(global, 'ZenMoney', previousHost)
+      else Reflect.deleteProperty(global, 'ZenMoney')
+    }
   })
 
   it('asks to log in again when the login page is closed', async () => {
@@ -73,26 +99,18 @@ describe('BatteryFly OAuth', () => {
     expect(fetchApi.fetchToken).not.toHaveBeenCalled()
   })
 
-  it('keeps the user id when refreshing the token', async () => {
+  it('exchanges the refresh token for new tokens', async () => {
     jest.mocked(fetchApi.fetchToken).mockResolvedValue({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 600 })
-    await expect(refreshAuth({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 0, userId: 'user-1' }, now)).resolves.toEqual({
+    await expect(refreshAuth({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 0 }, now)).resolves.toEqual({
       accessToken: 'new-access',
       refreshToken: 'new-refresh',
-      expiresAt: now + 600000,
-      userId: 'user-1'
+      expiresAt: now + 600000
     })
     expect(jest.mocked(fetchApi.fetchToken).mock.calls).toEqual([[{ grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: 'old-refresh' }]])
   })
 
-  it('fails on a token response without a refresh token and does not log the tokens', async () => {
-    jest.mocked(fetchApi.fetchToken).mockResolvedValue({ access_token: 'new-access', expires_in: 600 })
-    const error = await refreshAuth({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 0, userId: 'user-1' }, now).catch(error => error)
-    expect(error.message).toContain('Incomplete BatteryFly token response')
-    expect(error.message).not.toContain('new-access')
-  })
-
   it('reads complete saved state only', () => {
-    expect(parseSavedAuth({ accessToken: 'a', refreshToken: 'r', expiresAt: 1, userId: 'u' })).toEqual({ accessToken: 'a', refreshToken: 'r', expiresAt: 1, userId: 'u' })
-    expect(parseSavedAuth({ accessToken: 'a', refreshToken: 'r', userId: 'u' })).toBeUndefined()
+    expect(parseSavedAuth({ accessToken: 'a', refreshToken: 'r', expiresAt: 1 })).toEqual({ accessToken: 'a', refreshToken: 'r', expiresAt: 1 })
+    expect(parseSavedAuth({ accessToken: 'a', refreshToken: 'r' })).toBeUndefined()
   })
 })

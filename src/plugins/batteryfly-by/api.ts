@@ -69,7 +69,8 @@ export async function fetchWallets (auth: Auth): Promise<unknown> {
 function getDateRanges (fromDate: Date, toDate: Date): Array<{ fromDate: Date, toDate: Date }> {
   const ranges: Array<{ fromDate: Date, toDate: Date }> = []
   for (let start = fromDate.getTime(); start <= toDate.getTime(); start += HISTORY_RANGE_MS) {
-    ranges.push({ fromDate: new Date(start), toDate: new Date(Math.min(start + HISTORY_RANGE_MS - 1, toDate.getTime())) })
+    // Records have microseconds, so adjacent ranges share a boundary; repeated items are dropped by id.
+    ranges.push({ fromDate: new Date(start), toDate: new Date(Math.min(start + HISTORY_RANGE_MS, toDate.getTime())) })
   }
   return ranges
 }

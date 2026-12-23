@@ -71,7 +71,7 @@ describe('charging', () => {
       date: new Date('2026-07-03T10:53:12.977Z'),
       movements: [{ id: '910006', account: { id: accountId }, invoice: null, sum: -40.85, fee: 0 }],
       merchant: { title: 'BatteryFly', city: 'Минск', country: null, mcc: null, location: null },
-      comment: `Зарядка · 62.84 кВт·ч по 0.65 BYN/кВт·ч · 45 мин · ${formatChargingPeriod(new Date('2026-07-03T10:06:00Z'), new Date('2026-07-03T10:53:00Z'))} · станция #433 · г. Минск, улица Натуралистов, 3 · GB/T`
+      comment: `Зарядка · 62.84 кВт·ч по 0.65 BYN/кВт·ч · 45 мин · ${formatChargingPeriod(new Date('2026-07-03T10:07:00Z'), new Date('2026-07-03T10:53:00Z'))} · станция #433 · г. Минск, улица Натуралистов, 3 · GB/T`
     }])
   })
 })

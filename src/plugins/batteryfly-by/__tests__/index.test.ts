@@ -18,7 +18,7 @@ const { scrape }: typeof import('../index') = jest.requireActual('../index')
 // Observed responses reduced to the fields the entrypoint consumes; see fixtures/provenance.md.
 describe('BatteryFly entrypoint', () => {
   const args = { preferences: {}, fromDate: new Date('2026-04-20T00:00:00.000Z'), toDate: new Date('2026-07-10T00:00:00.000Z'), isFirstRun: true, isInBackground: false }
-  const auth = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 4102444800000, userId: 'user-1' }
+  const auth = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 4102444800000 }
   const wallet = { id: 'batteryfly-by:5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91', type: AccountType.checking, title: 'BatteryFly Кошелёк', instrument: 'BYN', balance: 9.15, syncIds: ['5c1d7e20-3b4a-4f68-9a15-0d2e6b7c8f91'] }
   const topUp = {
     hold: false,

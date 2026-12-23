@@ -1,6 +1,6 @@
 import fetchMock from 'fetch-mock'
 import { ZPAPIError } from '../../../errors'
-import { fetchChargingSessionsPage, fetchPaymentMethods, fetchToken, fetchUserInfo, GrantRejectedError, SessionRejectedError } from '../fetchApi'
+import { fetchChargingSessionsPage, fetchPaymentMethods, fetchToken, GrantRejectedError, SessionRejectedError } from '../fetchApi'
 
 function loggedEntries (spy: jest.SpyInstance): Record<string, unknown> {
   return Object.fromEntries(spy.mock.calls.map(([kind, entry]) => [kind, entry]))
@@ -8,7 +8,7 @@ function loggedEntries (spy: jest.SpyInstance): Record<string, unknown> {
 
 const TOKEN_URL = 'https://batteryfly.app/auth/realms/batteryfly/protocol/openid-connect/token'
 
-// Keycloak token and user info layouts; values are model sentinels.
+// Keycloak token layouts; values are model sentinels.
 describe('BatteryFly transport', () => {
   afterEach(() => {
     fetchMock.restore()
@@ -42,19 +42,6 @@ describe('BatteryFly transport', () => {
     expect(error).not.toBeInstanceOf(GrantRejectedError)
     expect(error).not.toBeInstanceOf(ZPAPIError)
     expect(error.message).toContain('invalid_client')
-  })
-
-  it('masks the profile in user info logs and keeps the subject', async () => {
-    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
-    fetchMock.get('https://batteryfly.app/auth/realms/batteryfly/protocol/openid-connect/userinfo', {
-      sub: 'user-1', name: 'Иван Петров', given_name: 'Иван', family_name: 'Петров', email: 'user@example.com', email_verified: true
-    })
-
-    await fetchUserInfo('secret-access')
-
-    const { request, response } = loggedEntries(debug) as { request: { headers: Record<string, string> }, response: { body: unknown } }
-    expect(request.headers.Authorization).toBe('<string[20]>')
-    expect(response.body).toEqual({ sub: 'user-1', name: '<string[11]>', given_name: '<string[4]>', family_name: '<string[6]>', email: '<string[16]>', email_verified: true })
   })
 
   it('keeps balances in account logs and masks the business owner', async () => {
