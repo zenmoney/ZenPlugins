@@ -1,5 +1,6 @@
-import { convertAccount } from '../converters'
+import { convertAccount, convertCurrencyAccounts } from '../converters'
 import { AccountType } from '../../../types/zenmoney'
+import { AccountSummary, ExportOperation } from '../models'
 
 describe('convertAccount', () => {
   it.each([
@@ -114,5 +115,60 @@ describe('convertAccount', () => {
     ]
   ])('converts account summary to investment account and card', (accountSummary, expected) => {
     expect(convertAccount(accountSummary as any)).toEqual(expected)
+  })
+
+  it('creates null-balance accounts for foreign currencies observed in operations', () => {
+    const accountSummary: AccountSummary = {
+      id: 12345,
+      currency: 'EUR',
+      totalValue: 1000.50,
+      cash: {
+        availableToTrade: 100.00,
+        reservedForOrders: 0,
+        inPies: 50.00
+      },
+      investments: {
+        currentValue: 800.50,
+        totalCost: 900.00,
+        realizedProfitLoss: 0,
+        unrealizedProfitLoss: 100.50
+      }
+    }
+    const operations: ExportOperation[] = [
+      { ID: 'interest-eur-001', Action: 'Interest on cash', 'Time (UTC)': '2025-01-01 02:03:10+00:00', Notes: 'Interest on cash', Total: '0.02', 'Currency (Total)': 'EUR' },
+      { ID: 'interest-pln-001', Action: 'Interest on cash', 'Time (UTC)': '2025-01-01 02:03:10+00:00', Notes: 'Interest on cash', Total: '0.01', 'Currency (Total)': 'PLN' },
+      { ID: 'interest-usd-001', Action: 'Interest on cash', 'Time (UTC)': '2025-01-03 02:03:15+00:00', Notes: 'Interest on cash', Total: '0.01', 'Currency (Total)': 'USD' },
+      {
+        ID: 'conv-empty-001',
+        Action: 'Currency conversion',
+        'Time (UTC)': '2025-05-20 10:28:54+00:00',
+        Notes: '10.00 USD -> 8.60 EUR',
+        Total: '0.00',
+        'Currency (Total)': '',
+        'Currency conversion from amount': '10.00',
+        'Currency (Currency conversion from amount)': 'USD',
+        'Currency conversion to amount': '8.60',
+        'Currency (Currency conversion to amount)': 'EUR'
+      }
+    ]
+
+    expect(convertCurrencyAccounts(accountSummary, operations)).toEqual([
+      {
+        id: '12345-pln',
+        type: AccountType.checking,
+        title: 'Trading212 PLN',
+        instrument: 'PLN',
+        balance: null,
+        syncIds: ['12345-pln']
+      },
+      {
+        id: '12345-usd',
+        type: AccountType.checking,
+        title: 'Trading212 USD',
+        instrument: 'USD',
+        balance: null,
+        syncIds: ['12345-usd']
+      }
+    ])
   })
 })

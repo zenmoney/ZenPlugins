@@ -1,5 +1,5 @@
 import { fetchJson, FetchOptions } from '../../common/network'
-import { InvalidLoginOrPasswordError, TemporaryError } from '../../errors'
+import { InvalidLoginOrPasswordError, InvalidPreferencesError, TemporaryError } from '../../errors'
 import { AccountSummary, Preferences, ExportRequest, ExportData } from './models'
 
 const BASE_URL = 'https://live.trading212.com/api/v0/equity'
@@ -11,9 +11,14 @@ async function fetchApi<T> (url: string, { apiKey, apiSecret }: Preferences, opt
     Authorization: `Basic ${auth}`
   }
 
-  const response = await fetchJson(BASE_URL + url, options)
+  const response = await fetchJson(BASE_URL + url, {
+    ...options,
+    parse: (body) => body.trim() === '' ? undefined : JSON.parse(body)
+  })
   if (response.status === 401) {
     throw new InvalidLoginOrPasswordError()
+  } else if (response.status === 403) {
+    throw new InvalidPreferencesError('Trading212 API key is missing required permissions. Enable "Account data" and all "History" permissions for the API key.')
   } else if (response.status === 429) {
     throw new TemporaryError('Too many requests, try again later')
   }

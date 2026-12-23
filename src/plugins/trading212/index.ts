@@ -1,12 +1,15 @@
 import { ScrapeFunc } from '../../types/zenmoney'
-import { convertAccount, convertTransactions } from './converters'
+import { convertAccount, convertCurrencyAccounts, convertTransactions } from './converters'
 import { fetchAccount, fetchTransactions } from './api'
 import { Preferences } from './models'
 
 export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
-  const { account, card } = convertAccount(await fetchAccount(preferences))
+  const accountSummary = await fetchAccount(preferences)
+  const operations = await fetchTransactions(preferences, fromDate, toDate)
+  const { account, card } = convertAccount(accountSummary)
+  const currencyAccounts = convertCurrencyAccounts(accountSummary, operations)
   const transactions = convertTransactions(
-    await fetchTransactions(preferences, fromDate, toDate),
+    operations,
     account.id,
     card.id,
     account.instrument,
@@ -14,7 +17,7 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
   )
 
   return {
-    accounts: [account, card],
+    accounts: [account, card, ...currencyAccounts],
     transactions
   }
 }
