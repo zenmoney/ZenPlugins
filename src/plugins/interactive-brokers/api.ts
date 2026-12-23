@@ -1,5 +1,6 @@
 import { fetch } from '../../common/network'
-import { InvalidPreferencesError } from '../../errors'
+import { delay } from '../../common/utils'
+import { InvalidPreferencesError, TemporaryError } from '../../errors'
 
 const FLEX_URL = 'https://gdcdyn.interactivebrokers.com/Universal/servlet/FlexStatementService'
 
@@ -31,7 +32,12 @@ function requestLogMask (reference: boolean): unknown {
  */
 export async function requestFlexXML (token: string, queryId: string): Promise<string> {
   const ref = await sendRequest(token, queryId)
-  return await getStatement(token, ref)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await delay(2000)
+    const xml = await getStatement(token, ref)
+    if (xml != null) return xml
+  }
+  throw new TemporaryError('Interactive Brokers is still preparing your Flex report. Please sync again shortly.')
 }
 
 /**
@@ -55,6 +61,9 @@ async function sendRequest (token: string, queryId: string): Promise<string> {
   if (text.includes('<ErrorCode>')) {
     const code = extractTag(text, 'ErrorCode') ?? ''
     const msg = extractTag(text, 'ErrorMessage') ?? ''
+    if (response.status === 200 && extractTag(text, 'Status') === 'Fail' && code === '1012' && msg === 'Token has expired.') {
+      throw new InvalidPreferencesError('Your Flex token has expired. Generate a new Flex Web Service Token in Interactive Brokers and update it in the connection settings.')
+    }
     throw new Error(`IBKR SendRequest error ${code}: ${msg}`)
   }
 
@@ -69,7 +78,7 @@ async function sendRequest (token: string, queryId: string): Promise<string> {
 /**
  * Step 2: GetStatement → retrieve the Flex XML
  */
-async function getStatement (token: string, ref: string): Promise<string> {
+async function getStatement (token: string, ref: string): Promise<string | null> {
   const url = `${FLEX_URL}.GetStatement`
   const body = `t=${encodeURIComponent(token)}&q=${encodeURIComponent(ref)}&v=3`
 
@@ -87,6 +96,10 @@ async function getStatement (token: string, ref: string): Promise<string> {
   if (text.includes('<ErrorCode>')) {
     const code = extractTag(text, 'ErrorCode') ?? ''
     const msg = extractTag(text, 'ErrorMessage') ?? ''
+    if (response.status === 200 && extractTag(text, 'Status') === 'Warn' && code === '1019' &&
+      msg === 'Statement generation in progress. Please try again shortly.') {
+      return null
+    }
     throw new Error(`IBKR GetStatement error ${code}: ${msg}`)
   }
 
