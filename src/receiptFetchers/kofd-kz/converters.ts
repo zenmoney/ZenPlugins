@@ -25,7 +25,7 @@ export function convertReceipt (data: unknown, code: string): Receipt {
   let nameStart: number | undefined
   for (const [i, text] of lines.entries()) {
     if (/^(?:\*+$|НДС\s|[GN]TIN:)/.test(text.trim())) nameStart = i + 1
-    const match = text.match(/(\d+[,.]?\d*) *\([^)]+\) x ([^=]+)= *(.+)/)
+    const match = text.match(/^\s*(\d+[,.]?\d*)(?: *\([^)]+\))? x ([^=]+)= *(.+)/)
     if (match !== null) {
       const nameLines = lines.slice(nameStart ?? i - 1, i)
       assert(nameLines.length > 0, 'Missing receipt item name')

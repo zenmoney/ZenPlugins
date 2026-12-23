@@ -1,3 +1,4 @@
+import astykzhan from './convertReceipt-06.json'
 import basketMarket from './convertReceipt-04.json'
 import fixture1 from './convertReceipt-01.json'
 import fixture2 from './convertReceipt-02.json'
@@ -188,5 +189,30 @@ test('reads grouped tenge amounts and the name wrapped between product identifie
       { name: 'ХЛЕБЦЫ ЗДОРОВО ВАФЕЛЬНЫЕ КУКУРУЗНЫЕ 70ГР ПЛЕНКА ХлебцыВафельныеКукурузны 2183 3476', quantity: '2', unitPrice: '470', totalAmount: '940' }
     ],
     payments: [{ method: 'card', amount: '1740' }]
+  })
+})
+
+// mail_inbound 283799, KOFD build 10, complete data.ticket of response 0.
+// The two bread rows have identical product codes and are distinct purchases.
+test('keeps every item when the quantity has no parenthesized unit', () => {
+  expect(convertReceipt(astykzhan, 'https://consumer.kofd.kz?i=1471294767610&f=620204262015&s=2028.00&t=20261220T190144')).toEqual({
+    completeness: 'full',
+    currency: 'KZT',
+    operation: 'sale',
+    issuedAt: { date: '2026-12-20', time: '19:01:44' },
+    totalAmount: '2028',
+    merchant: {
+      name: 'ТОО "ЦЕНТР ТОРГОВЛИ "АСТЫКЖАН"',
+      identifiers: [{ value: '930740000117', countryCode: 'KZ', scheme: 'BIN' }]
+    },
+    items: [
+      { name: 'MACCOFFE DI TORINO LIMONCELL0 КОФЕ 25,5Г (КОД:340739)', quantity: '2', unitPrice: '119', totalAmount: '238' },
+      { name: 'ОМЕГА 50ГР ЛИМОН ҚЫШҚЫЛЫ (КОД:215500)', quantity: '1', unitPrice: '290', totalAmount: '290' },
+      { name: 'ДИВНЫЙ САД АПЕЛЬСИН МАНГО БАЛШЫРЫНЫ 0,95Л (КОД:337160)', quantity: '1', unitPrice: '575', totalAmount: '575' },
+      { name: 'ДИВНЫЙ САД АНАНАС БАЛШЫРЫНЫ 0,95Л (КОД:337159)', quantity: '1', unitPrice: '525', totalAmount: '525' },
+      { name: 'Хлеб КРЕСТЬЯНСКИЙ бидай ұнынан пісірілген 450г (КОД:160692)', quantity: '1', unitPrice: '200', totalAmount: '200' },
+      { name: 'Хлеб КРЕСТЬЯНСКИЙ бидай ұнынан пісірілген 450г (КОД:160692)', quantity: '1', unitPrice: '200', totalAmount: '200' }
+    ],
+    payments: [{ method: 'card', amount: '2028' }]
   })
 })
