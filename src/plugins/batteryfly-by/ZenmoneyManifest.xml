@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<provider>
+    <id>batteryfly-by</id>
+    <company>0</company>
+    <description>Синхронизация кошелька BatteryFly: баланс, пополнения и оплаченные из кошелька зарядные сессии. Бонусные киловатты PowerBank не загружаются.</description>
+    <codeRequired>false</codeRequired>
+</provider>
