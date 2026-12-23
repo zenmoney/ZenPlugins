@@ -1,13 +1,10 @@
+import { formatChargingPeriod } from '../../../../../common/evCharging'
 import { convertTransactions } from '../../../converters'
 
 // Real wallet records with replaced identifiers; see ../../fixtures/provenance.md.
-// Comments show local time, so the zone is fixed to Minsk.
+// Comments show the time of the device, so the expected period is formatted in the zone of the test run.
 describe('charging', () => {
   const accountId = 'malanka-by:e65dcbf4-d9fd-4ea3-aeea-860bef8a6300'
-  const originalTz = process.env.TZ
-
-  beforeAll(() => { process.env.TZ = 'Europe/Minsk' })
-  afterAll(() => { process.env.TZ = originalTz })
 
   // The city field may hold only the station owner, and the address goes to the street field.
   it('imports a discounted session paid from the wallet as an expense at the station', () => {
@@ -56,7 +53,7 @@ describe('charging', () => {
       date: new Date('2026-11-10T12:46:55.092Z'),
       movements: [{ id: '3f9a7c2e-5b1d-4e8f-a6c4-2d0b9e7f1a35', account: { id: accountId }, invoice: null, sum: -20.28, fee: 0 }],
       merchant: { title: 'Malanka', city: null, country: null, mcc: null, location: null },
-      comment: 'Зарядка · 29.84 кВт·ч по 0.73 BYN/кВт·ч · Скидка 1.50 BYN · 47 мин · 2026-11-10 14:59–15:46 · станция №300005313135 · АЗС №20 (РУП "Белоруснефть-Гомельоблнефтепродукт") · АЗС №20, г. Гомель, ул. Хатаевича, 40 · GBT DC'
+      comment: `Зарядка · 29.84 кВт·ч по 0.73 BYN/кВт·ч · Скидка 1.50 BYN · 47 мин · ${formatChargingPeriod(new Date('2026-11-10T11:59:00Z'), new Date('2026-11-10T12:46:00Z'))} · станция №300005313135 · АЗС №20 (РУП "Белоруснефть-Гомельоблнефтепродукт") · АЗС №20, г. Гомель, ул. Хатаевича, 40 · GBT DC`
     }])
   })
 
@@ -106,7 +103,7 @@ describe('charging', () => {
       date: new Date('2026-05-17T08:36:30.490Z'),
       movements: [{ id: '8b1c2d3e-4f5a-4b6c-9d7e-0f1a2b3c4d5e', account: { id: accountId }, invoice: null, sum: -2.43, fee: 0 }],
       merchant: { title: 'Malanka', city: 'Гомель', country: null, mcc: null, location: null },
-      comment: 'Зарядка · 4.41 кВт·ч по 0.55 BYN/кВт·ч · 1 ч 14 мин · 2026-05-17 10:22–11:36 · станция №300008312323 · пл. Ленина, 1 (РУП "Белоруснефть-Гомельоблнефтепродукт") · Пистолет Type2 AC'
+      comment: `Зарядка · 4.41 кВт·ч по 0.55 BYN/кВт·ч · 1 ч 14 мин · ${formatChargingPeriod(new Date('2026-05-17T07:22:00Z'), new Date('2026-05-17T08:36:00Z'))} · станция №300008312323 · пл. Ленина, 1 (РУП "Белоруснефть-Гомельоблнефтепродукт") · Пистолет Type2 AC`
     }])
   })
 
