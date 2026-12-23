@@ -90,4 +90,10 @@ describe('Belorusneft transport', () => {
     expect(error).not.toBeInstanceOf(ZPAPIError)
     expect(error.message).toContain(`Belorusneft ${url} failed`)
   })
+
+  // [model] The status decides before the body is parsed.
+  it('recognizes a rejected session behind a body that is not JSON', async () => {
+    fetchMock.get('*', { status: 401, body: 'not json' })
+    await expect(fetchCardBalance('session', 'wallet')).rejects.toBeInstanceOf(SessionRejectedError)
+  })
 })

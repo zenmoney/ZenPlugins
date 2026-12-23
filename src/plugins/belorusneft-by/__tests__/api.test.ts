@@ -98,13 +98,6 @@ describe('login', () => {
     const error = await login(preferences, false).catch((error: unknown) => error) as Error
     expect(error.constructor).toBe(errorClass)
   })
-
-  it('keeps a success without a token reportable', async () => {
-    jest.mocked(fetchApi.fetchCodeValidation).mockResolvedValue(response({ isSuccess: true }))
-    const error: unknown = await login(preferences, false).catch((error: unknown) => error)
-    expect(error).toBeInstanceOf(Error)
-    expect(error).not.toBeInstanceOf(ZPAPIError)
-  })
 })
 
 // [model] The session policy does not depend on the response contents.

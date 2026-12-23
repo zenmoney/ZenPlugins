@@ -59,8 +59,13 @@ export async function fetchMalankaProvision (token: string): Promise<FetchRespon
   })
 }
 
+/** The body of a rejected session is not parsed: only the status matters, and the body may be anything. */
+function parseProtectedBody (this: FetchResponse, body: string): unknown {
+  return this.status === 401 || body === '' ? undefined : JSON.parse(body)
+}
+
 async function fetchProtected (url: string, token: string, sanitizeResponseLog?: FetchOptions['sanitizeResponseLog']): Promise<unknown> {
-  const response = await fetchJson(url, { ...authorize(token), sanitizeResponseLog })
+  const response = await fetchJson(url, { ...authorize(token), parse: parseProtectedBody, sanitizeResponseLog })
   // The web client drops its session on 401 from any of the services.
   if (response.status === 401) {
     throw new SessionRejectedError()
