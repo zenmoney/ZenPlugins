@@ -23,7 +23,12 @@ export async function scrape ({ preferences, fromDate, toDate, isInBackground })
     ZenMoney.saveData()
   })
   const plans = convertAccounts(await fetchAccounts(auth))
-  const accounts = plans.map(plan => plan.account)
+  const accounts = plans.map(({ account }) => {
+    if (account.type !== 'ccard') return account
+    // Keep the primary IBAN even when a linked card has no additional identifier.
+    const [iban, ...cardIds] = account.syncIds
+    return { ...account, syncIds: [iban, ...cardIds.filter(id => id != null)] }
+  })
   const transactions = []
 
   await Promise.all(plans.map(async ({ account, product }) => {
