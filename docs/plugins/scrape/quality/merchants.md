@@ -6,6 +6,10 @@ Applies to transaction counterparty data. Field meanings are in the [transaction
 
 [One transaction](../testing.md#bank-parsing-and-interpretation) can establish a field boundary when the bank's data shows how to identify it.
 
+Parsers MUST recognize the bank's format and extract merchant names as variable data. Do not select parsing rules or supply names through branches, regular expressions, or lookup tables keyed by individual merchants or brands. Use the operation type, field structure, and stable markers in the bank's format to identify the name.
+
+**Review check.** Would a different merchant name in the same format require a code change? If so, the rule is too specific. When available, verify the same parser with [observed records](../../../project/fixtures.md#observed-evidence) for different merchants.
+
 - **The bank's fields or layout identify the name separately from the place.** The converter MUST return `Merchant` with the name in `title`. Extract city and country where known and use `null` for missing place fields.
 - **The field order and separators are known, but the name/place boundary is ambiguous.** Keep the combined text in `NonParsedMerchant.fullTitle` and describe the layout under [MERCHANT-004](#merchant-004-describe-known-fulltitle-layouts) if the syntax supports it.
 - **The boundary and layout are both unclear.** Keep the combined text in `fullTitle` and omit this variant from `merchantFormats.ts`.
