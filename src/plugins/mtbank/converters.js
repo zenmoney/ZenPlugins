@@ -52,6 +52,7 @@ export function convertTransaction (json, accounts) {
   };
 
   [
+    parseOwnTransfer,
     parseCash,
     parseComment,
     parsePayee
@@ -77,6 +78,20 @@ function getMovement (json, account) {
   }
 
   return movement
+}
+
+function parseOwnTransfer (transaction, json) {
+  const { sum, invoice } = transaction.movements[0]
+  if (transaction.hold || invoice || !json.transDate || json.place !== 'MTB MOBILE BANK') return false
+  const direction = sum > 0 ? 'Пополнение' : 'Списание'
+  if (!json.description?.startsWith(`${direction} при переводе в Интернет-банке в рамках одного клиента `)) return false
+
+  // The two posted sides have different IDs and RRNs. Match exact times first,
+  // then the observed one or two second credit lag. Equal concurrent transfers can collide.
+  const key = `own:${json.curr}:${Math.abs(sum)}:${json.operationDate}`
+  const time = transaction.date.getTime()
+  transaction.groupKeys = [0, 1000, 2000].map(lag => `${key}:${sum > 0 ? time - lag : time}`)
+  return true
 }
 
 function parseCash (transaction, json) {
@@ -165,7 +180,13 @@ export function filterDuplicates (transactions) {
   const transactionIds = {}
   const filtered = []
   for (const transaction of transactions) {
-    const key = transaction.movements[0].id + '_' + Math.abs(transaction.movements[0].sum)
+    const { id, sum } = transaction.movements[0]
+    // Separate commissions can have identical amounts and no bank reference.
+    if (id == null) {
+      filtered.push(transaction)
+      continue
+    }
+    const key = id + '_' + Math.abs(sum)
     const index = transactionIds[key]
     if (index === undefined) {
       transactionIds[key] = filtered.length

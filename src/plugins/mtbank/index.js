@@ -1,3 +1,4 @@
+import { adjustTransactions } from '../../common/transactionGroupHandler'
 import { fetchAccounts, fetchTransactions, login } from './api'
 import { convertAccount, convertTransaction, filterDuplicates } from './converters'
 
@@ -9,14 +10,12 @@ export async function scrape ({ preferences, fromDate, toDate }) {
     .map(convertAccount)
     .filter(account => account !== null)
 
-  let transactions = (await fetchTransactions(cookies, accounts, fromDate, toDate))
+  const transactions = (await fetchTransactions(cookies, accounts, fromDate, toDate))
     .map(transaction => convertTransaction(transaction, accounts))
     .filter(transaction => transaction !== null)
 
-  transactions = filterDuplicates(transactions)
-
   return {
     accounts,
-    transactions
+    transactions: adjustTransactions({ transactions: filterDuplicates(transactions) })
   }
 }
