@@ -31,7 +31,7 @@ export async function presentFaceVerification (verification: MobileFaceVerificat
     view.navigationPolicy = WebView.createNavigationPolicy(navigation => {
       const url = new URL(navigation.url)
       if (url.href === 'about:blank' || url.href === base) return WebView.NavigationAction.LOAD
-      if (url.href !== target) return WebView.NavigationAction.BLOCK
+      if (url.href !== target || browserRequested) return WebView.NavigationAction.BLOCK
       browserRequested = true
       return WebView.NavigationAction.OPEN_EXTERNAL
     }, logging)
