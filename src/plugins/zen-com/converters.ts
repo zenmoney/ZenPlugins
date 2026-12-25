@@ -78,7 +78,7 @@ function merchant (raw: unknown, type: string): Merchant | null {
   const title = textAt(raw, 'transaction.party.name')
   if (title === null) return null
   const mcc = textAt(raw, 'transaction.terminal.mcc')
-  assert(mcc === null || /^\d{4}$/.test(mcc), 'Invalid ZEN.COM merchant category code')
+  assert(mcc === null || /^\d{3,4}$/.test(mcc), 'Invalid ZEN.COM merchant category code')
   return {
     title,
     city: ['HTP_PURCHASE', 'HTP_MONEYSEND', 'HTP_WITHDRAWAL'].includes(type) ? textAt(raw, 'transaction.party.addressLine1') : null,
