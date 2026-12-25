@@ -1,61 +1,96 @@
-import { InvalidLoginOrPasswordError } from '../../errors'
+import { v4 as uuid } from 'uuid'
+import { ui } from '../../common/ui'
+import { InvalidOtpCodeError, InvalidPreferencesError, UserInteractionError } from '../../errors'
+import { getOptBoolean, getOptNumber, getOptString } from '../../types/get'
 import {
-  Auth, AuthInitiateResponse,
-  //  LanguageType,
-  Preferences, Session, accessTokenPayload, Account as CredoAccount, Transaction as CredoTransaction
+  Auth, OperationStatus, Preferences, Session, Account as CredoAccount, Transaction as CredoTransaction
 } from './models'
 import {
   fetchAllAccounts,
   fetchProductTransactions,
   authInitiate,
   initiate2FA,
-  // initiateAddBindedDevice,
-  authConfirm
-  // confirmDeviceBinding
+  authConfirm,
+  isWebDeviceTrusted,
+  initiateAddBindedDevice,
+  confirmDeviceBinding
 } from './fetchApi'
 
-function parseJwt (token: string): accessTokenPayload | null {
-  if (token == null || token === undefined || !token.includes('.')) {
-    return null
+function isActiveSession (auth: unknown): auth is Auth {
+  const token = getOptString(auth, 'accessToken')
+  if (token === undefined || token === '') return false
+  const parts = token.split('.')
+  if (parts.length !== 3 || parts.includes('')) return false
+
+  const payload = Buffer.from(parts[1], 'base64').toString()
+  let claims: unknown
+  try {
+    claims = JSON.parse(payload)
+  } catch (error) {
+    if (error instanceof SyntaxError) return false
+    throw error
   }
-  return JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString())
+  const exp = getOptNumber(claims, 'exp')
+  return exp !== undefined && Number.isFinite(exp) && exp > Date.now() / 1000
 }
 
-export async function login (preferences: Preferences, auth?: Auth): Promise<Session> {
+async function requestOtp (operationId: string, message: string, session?: Session): Promise<string> {
+  await initiate2FA(operationId, session)
+  const input = await ui.readLine(message, { inputType: 'numberPassword' })
+  if (input === null || input.trim() === '') throw new InvalidOtpCodeError()
+  return input.trim()
+}
+
+export async function login (preferences: Preferences, auth?: unknown, isInBackground = false, legacyDeviceId?: unknown): Promise<Session> {
   console.log('>>> Login')
-  if (auth?.accessToken !== undefined && auth.accessToken !== null && auth.accessToken !== '') {
-    const tokenPayload = parseJwt(auth.accessToken)
-    const nowTimestamp = Math.floor(Date.now() / 1000)
-
-    if (tokenPayload !== null && tokenPayload.exp > nowTimestamp) {
-      return { auth }
-    }
+  if (preferences.trustWebDevice !== undefined && typeof preferences.trustWebDevice !== 'boolean') {
+    throw new InvalidPreferencesError('Check the trusted device setting.')
+  }
+  if (isActiveSession(auth)) return { auth }
+  if (auth != null) {
+    console.log('Saved Credo session expired or unusable; starting login')
   }
 
-  if (preferences.login.length === 0 || preferences.password.length === 0) {
-    throw new InvalidLoginOrPasswordError('Username or password can not be empty string')
+  if (typeof preferences.login !== 'string' || preferences.login.trim() === '' ||
+    typeof preferences.password !== 'string' || preferences.password === '') {
+    throw new InvalidPreferencesError('Enter your Credo login and password.')
   }
 
-  const session: Session = { auth: { accessToken: '' } }
-  const initiateResponse: AuthInitiateResponse = await authInitiate(preferences)
-  const operationId = initiateResponse.data.operationId
-
-  if (initiateResponse.data.requires2FA) {
-    await initiate2FA(operationId)
-    const otp1 = await ZenMoney.readLine('Enter OTP from Credo Bank SMS')
-    const confirmResponse = await authConfirm(otp1, operationId)
-    session.auth.accessToken = confirmResponse.data.operationData.token
-    /* Credo stopped binding web clients... */
-    // const addBindedDeviceResponse = await initiateAddBindedDevice(session, LanguageType.english)
-    // const deviceBindingOperationId = addBindedDeviceResponse.data.initiateAddBindedDevice.operationId
-    // await initiate2FA(deviceBindingOperationId)
-    // const otp2 = await ZenMoney.readLine('Enter OTP from Credo Bank SMS')
-    // await confirmDeviceBinding(session, deviceBindingOperationId, otp2)
-  } else {
-    const confirmResponse = await authConfirm(null, operationId)
-    session.auth.accessToken = confirmResponse.data.operationData.token
+  // The public ID belongs to this connection. The bank decides whether to trust it.
+  const savedId = getOptString(auth, 'webDeviceId') ?? legacyDeviceId
+  const webDeviceId = typeof savedId === 'string' && savedId.trim() !== '' ? savedId : uuid()
+  const { operationId, requires2FA } = await authInitiate(preferences, webDeviceId)
+  if (requires2FA && isInBackground) throw new UserInteractionError()
+  const otp = requires2FA ? await requestOtp(operationId, 'Enter OTP from Credo Bank SMS') : null
+  const confirmed = await authConfirm(otp, operationId)
+  console.assert(confirmed.webDeviceId === webDeviceId, 'Credo confirmed a different web profile')
+  console.assert(isActiveSession(confirmed), 'Credo returned an unusable access token')
+  if (getOptString(auth, 'webDeviceId') === webDeviceId && getOptBoolean(auth, 'registrationComplete') === true) {
+    confirmed.registrationComplete = true
   }
-  return session
+  return { auth: confirmed }
+}
+
+export async function registerWebDevice (session: Session): Promise<Auth | undefined> {
+  const id = getOptString(session.auth, 'webDeviceId')
+  // Legacy sessions get their own profile on the next login. Never re-enrol a revoked device automatically.
+  if (id === undefined || id === '' || session.auth.registrationComplete === true) return
+  if (!await isWebDeviceTrusted(session, id)) {
+    await bindWebDevice(session, id)
+    console.assert(await isWebDeviceTrusted(session, id), 'Credo did not confirm trust for this web profile')
+  }
+  return { ...session.auth, registrationComplete: true }
+}
+
+async function bindWebDevice (session: Session, id: string): Promise<void> {
+  const registration = await initiateAddBindedDevice(session, id)
+  const operationId = getOptString(registration, 'operationId')
+  const state = getOptString(registration, 'status')
+  assert(operationId !== undefined && operationId !== '' && state === OperationStatus.pending &&
+    getOptBoolean(registration, 'requires2FA') === true && getOptBoolean(registration, 'requiresAuthentification') === false,
+  'Unsupported Credo device registration step', { state })
+  const otp = await requestOtp(operationId, 'Enter the Credo SMS code to trust this ZenPlugins connection', session)
+  await confirmDeviceBinding(session, operationId, otp)
 }
 
 export async function fetchAccounts (session: Session): Promise<CredoAccount[]> {
