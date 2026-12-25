@@ -1,19 +1,13 @@
 import { TemporaryError } from '../../errors'
-import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
-import { generateRandomString } from '../../common/utils'
-import get, { getOptBoolean, getOptNumber, getOptString } from '../../types/get'
+import { fetchJson, FetchResponse } from '../../common/network'
+import get, { getOptArray, getOptBoolean, getOptNumber, getOptString } from '../../types/get'
 import {
-  AuthInitiateResponse,
-  InitiateAddBindedDeviceResponse,
-  IpifyResponse,
-  BindDeviceConfirmResponse,
+  Auth,
   OperationStatus,
   Preferences,
   Session,
   AuthInitiatePayload,
   LanguageType,
-  AuthOperationSendChallengeResponse,
-  AuthConfirmResponse,
   Account as CredoAccount,
   Card as CredoCard,
   Deposit as CredoDeposit,
@@ -33,20 +27,37 @@ const IEBaseUrl = 'https://mobileapp.mycredo.ge'
 const initiatePath = '/api/Auth/Initiate'
 const confirmPath = '/api/Auth/confirm'
 const graphqlPath = '/graphql'
-/* const userPubliInfoPath = '/api/Auth/UserPublicInfo' */
 
-async function fetchApi (url: string, options?: FetchOptions): Promise<FetchResponse> {
-  return await fetchJson(IEBaseUrl + url, options ?? {})
+// The bank's gateway rejects requests without a User-Agent; the browser harness does not add one.
+const userAgent = 'ZenPlugins'
+
+async function fetchApi (url: string, body: object, session?: Session): Promise<FetchResponse> {
+  return await fetchJson(IEBaseUrl + url, {
+    method: 'POST',
+    headers: {
+      'User-Agent': userAgent,
+      ...session !== undefined && { Authorization: 'Bearer ' + session.auth.accessToken, Language: LanguageType.english }
+    },
+    body,
+    sanitizeRequestLog: {
+      headers: { Authorization: true, Cookie: true },
+      body: {
+        username: true,
+        password: true,
+        WebDevicePublicId: true,
+        TwoFactorHandle: true,
+        variables: { twoFactorHandle: true, data: { deviceId: true, userIP: true } }
+      }
+    },
+    sanitizeResponseLog: {
+      headers: { 'Set-Cookie': true },
+      body: { data: { operationData: true, bindedDevices: { deviceId: true } } }
+    }
+  })
 }
 
-async function fetchGraphQL (session: Session, body: object, language: LanguageType = LanguageType.english): Promise<FetchResponse> {
-  const fetchOptions: FetchOptions = {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + session.auth.accessToken, Language: language },
-    body,
-    sanitizeRequestLog: { headers: { Authorization: true } }
-  }
-  const response = await fetchApi(graphqlPath, fetchOptions)
+async function fetchGraphQL (session: Session | undefined, body: object): Promise<FetchResponse> {
+  const response = await fetchApi(graphqlPath, body, session)
   const errorName = getOptString(response.body, 'error_name')
   const retryAfter = getOptNumber(response.body, 'retry_after')
   if (response.status === 504 && errorName === 'origin_gateway_timeout' && getOptBoolean(response.body, 'retryable') === true &&
@@ -207,7 +218,20 @@ export async function fetchProductTransactions (accountId: string, session: Sess
   return transactions
 }
 
-export async function authInitiate ({ login, password }: Preferences): Promise<AuthInitiateResponse> {
+export async function isWebDeviceTrusted (session: Session, id: string): Promise<boolean> {
+  const response = await fetchGraphQL(session, { query: '{ bindedDevices { deviceId channel isActive } }' })
+  const devices = getOptArray(response.body, 'data.bindedDevices')
+  assert(devices !== undefined, 'Unexpected Credo device list')
+  const matches = devices.filter(entry =>
+    getOptString(entry, 'channel') === 'WEB' && getOptString(entry, 'deviceId') === id)
+  const active = getOptBoolean(matches[0], 'isActive')
+  assert(matches.length === 1 && active !== undefined, 'Unexpected Credo web profile status', { matches: matches.length })
+  return active
+}
+
+export async function authInitiate ({ login, password }: Preferences, webDeviceId: string): Promise<{ operationId: string, requires2FA: boolean }> {
+  const isBrowser = ZenMoney.application?.platform === 'browser'
+  const os = isBrowser ? undefined : ZenMoney.device?.os
   const payload: AuthInitiatePayload = {
     username: login,
     password,
@@ -215,124 +239,87 @@ export async function authInitiate ({ login, password }: Preferences): Promise<A
     deviceId: null,
     refreshToken: null,
     loggedInWith: '4',
-    deviceName: 'Firefox',
-    deviceOs: 'Linux',
-    deviceOsVersion: 'unknown',
+    WebDevicePublicId: webDeviceId,
+    deviceName: userAgent,
+    deviceOs: os?.name ?? getOptString(globalThis, 'navigator.platform') ?? 'Unknown',
+    deviceOsVersion: os?.version ?? 'unknown',
+    // Keep the existing WEB profile dimensions: the plugin runtime has no display API.
     deviceScreenSize: '1536X864',
-    userAgent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0',
-    deviceType: 'desktop',
-    deviceModel: 'Unknown',
+    userAgent,
+    deviceType: isBrowser ? 'desktop' : 'mobile',
+    deviceModel: isBrowser ? 'Unknown' : ZenMoney.device?.model ?? 'Unknown',
     deviceLanguage: 'ENGLISH',
     languageType: 'ENGLISH'
   }
-  const deviceId = ZenMoney.getData('deviceId', null) as string
-  if (deviceId !== null) {
-    payload.WebDevicePublicId = deviceId
-  }
-  console.log('deviceId is ', deviceId)
   console.log('>>> Starting authInitiate')
-  const response = await fetchJson(IEBaseUrl + initiatePath, {
-    method: 'POST',
-    body: payload,
-    sanitizeRequestLog: { body: { username: true, password: true } }
-  })
+  const response = await fetchApi(initiatePath, payload)
   const operationId = getOptString(response.body, 'data.operationId')
-  console.assert(response.status === 200 && operationId !== undefined && operationId.length > 0 &&
-    getOptBoolean(response.body, 'data.requires2FA') !== undefined,
+  const requires2FA = getOptBoolean(response.body, 'data.requires2FA')
+  const state = getOptString(response.body, 'state')
+  assert(response.status === 200 && state === 'Ok' && operationId !== undefined && operationId !== '' && requires2FA !== undefined &&
+    getOptBoolean(response.body, 'data.requiresAuthentification') !== true,
   'Unexpected Credo authentication initiation response', {
     status: response.status,
     errorCode: getOptString(response.body, 'errorCode'),
-    state: getOptString(response.body, 'state')
+    state
   })
-  const result = response.body as AuthInitiateResponse
-  return result
+  return { operationId, requires2FA }
 }
 
-export async function initiate2FA (operationId: string): Promise<AuthOperationSendChallengeResponse> {
+export async function initiate2FA (operationId: string, session?: Session): Promise<void> {
   const payload = {
     query: 'mutation ($operationId: String!) { operationSendChallenge(operationId: $operationId)}',
     variables: { operationId }
   }
   console.log('>>> Initiating 2FA challenge')
-  const response = await fetchJson(IEBaseUrl + graphqlPath, {
-    method: 'POST',
-    body: payload
+  const response = await fetchGraphQL(session, payload)
+  console.assert(getOptBoolean(response.body, 'data.operationSendChallenge') === true, 'Unexpected Credo challenge response')
+}
+
+async function getMyIp (): Promise<string> {
+  // MyCredo uses this lookup only when adding a trusted device.
+  const response = await fetchJson('https://api.ipify.org/?format=json', {
+    sanitizeResponseLog: { headers: { 'Set-Cookie': true }, body: { ip: true } }
   })
-  if (response.status !== 200) {
-    throw new TemporaryError('Initiating 2FA failed!')
-  }
-  const result = response.body as AuthOperationSendChallengeResponse
-  return result
+  const ip = getOptString(response.body, 'ip')
+  assert(response.status === 200 && ip !== undefined && ip !== '', 'Missing public IP for Credo device registration')
+  return ip
 }
 
-export async function getMyIp (): Promise<string> {
-  const response = await fetchJson('https://api.ipify.org/?format=json')
-  const responseBody = response.body as IpifyResponse
-  return responseBody.ip
-}
-
-export async function initiateAddBindedDevice (session: Session, languageType: LanguageType): Promise<InitiateAddBindedDeviceResponse> {
-  let deviceId = ZenMoney.getData('deviceId', null) as string
-  if (deviceId === null) {
-    deviceId = generateRandomString(16)
-    ZenMoney.setData('deviceId', deviceId)
-    ZenMoney.saveData()
-  }
+export async function initiateAddBindedDevice (session: Session, deviceId: string): Promise<unknown> {
   const userIP = await getMyIp()
-
-  if (deviceId === null) {
-    throw new TemporaryError('Device ID does not exist. Delete and add Credo Bank connection again!')
-  }
-  const clientName = 'Mozilla Firefox'
   const body = {
     query: 'mutation ($data: AddBindedDeviceInput!) { initiateAddBindedDevice(data: $data) { operationId status requires2FA requiresAuthentification }}',
-    variables: { data: { deviceId, languageType: languageType.toUpperCase(), name: clientName, userIP } }
+    variables: { data: { deviceId, languageType: LanguageType.english.toUpperCase(), name: userAgent, userIP } }
   }
 
   console.log('>>> Initiating device binding')
   const response = await fetchGraphQL(session, body)
-
-  if (response.status !== 200) {
-    throw new TemporaryError('Device binding failed!')
-  }
-  const result = response.body as InitiateAddBindedDeviceResponse
-  return result
+  return get(response.body, 'data.initiateAddBindedDevice')
 }
 
-export async function confirmDeviceBinding (session: Session, operationId: string, otp: string | null): Promise<BindDeviceConfirmResponse> {
+export async function confirmDeviceBinding (session: Session, operationId: string, otp: string): Promise<void> {
   const body = {
-    query: 'mutation ($operationId: String, $twoFactorHandle: String) { operationConfirm( operationId: $operationId twoFactorHandle: $twoFactorHandle authenticatedWith: NONE ) { operationId operationData status }}',
-    variables: {
-      authenticatedWith: 'NONE',
-      operationId,
-      twoFactorHandle: otp
-    }
+    query: 'mutation ($operationId: String, $twoFactorHandle: String) { operationConfirm(operationId: $operationId twoFactorHandle: $twoFactorHandle authenticatedWith: NONE) { status }}',
+    variables: { operationId, twoFactorHandle: otp }
   }
   const response = await fetchGraphQL(session, body)
-  const result = response.body as BindDeviceConfirmResponse
-
-  if (response.status !== 200 || result.data?.operationConfirm?.status !== OperationStatus.approved) {
-    throw new TemporaryError('Device binding failed!')
-  }
-  return result
+  const status = getOptString(response.body, 'data.operationConfirm.status')
+  console.assert(status === OperationStatus.approved, 'Unexpected Credo device confirmation status', { status })
 }
 
-export async function authConfirm (otp: string | null, operationId: string): Promise<AuthConfirmResponse> {
+export async function authConfirm (otp: string | null, operationId: string): Promise<Auth> {
   const payload = { OperationId: operationId, TraceId: null, TwoFactorHandle: otp }
-  console.log('>>> Starting 2FA confirmation')
-  const response = await fetchJson(IEBaseUrl + confirmPath, {
-    method: 'POST',
-    body: payload,
-    sanitizeRequestLog: { body: { TwoFactorHandle: true } },
-    sanitizeResponseLog: { body: { data: { operationData: true } } }
+  const response = await fetchApi(confirmPath, payload)
+  const state = getOptString(response.body, 'state')
+  const data = get(response.body, 'data.operationData')
+  const accessToken = getOptString(data, 'token')
+  const webDeviceId = getOptString(data, 'deviceHistoryId')
+  const refreshToken = getOptString(data, 'refreshToken')
+  assert(response.status === 200 && state === 'Ok' && accessToken !== undefined && accessToken !== '' &&
+    webDeviceId !== undefined && webDeviceId !== '',
+  'Unexpected Credo authentication confirmation response', {
+    status: response.status, errorCode: getOptString(response.body, 'errorCode'), state
   })
-  const token = getOptString(response.body, 'data.operationData.token')
-  console.assert(response.status === 200 && token !== undefined && token.length > 0,
-    'Unexpected Credo authentication confirmation response', {
-      status: response.status,
-      errorCode: getOptString(response.body, 'errorCode'),
-      state: getOptString(response.body, 'state')
-    })
-  const result = response.body as AuthConfirmResponse
-  return result
+  return { accessToken, webDeviceId, refreshToken }
 }
