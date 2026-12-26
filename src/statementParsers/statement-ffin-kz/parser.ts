@@ -11,6 +11,7 @@ import { convertCashbacks } from './converters/cashbacks'
 
 interface ParserOptions {
   requireAllFiles?: boolean
+  allowCashbackSetup?: boolean
   shouldScrapeCashbacks?: boolean
   reconfigureCashbacks?: boolean
 }
@@ -29,6 +30,7 @@ export function createParser (options: ParserOptions = {}): ParseStatements<type
 
     const month = cashbackMonth(new Date())
     const saved = options.reconfigureCashbacks === true ? null : readCashbackSettings(ZenMoney.getData('cashbackSettings'))
+    if (saved?.month !== month && options.allowCashbackSetup !== true) return result
     const settings = saved?.month === month ? saved : await configureCashbacks(month)
     const cashbacks = convertCashbacks(statementData.accounts, settings)
     if (saved?.month !== month) {
