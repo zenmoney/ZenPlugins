@@ -44,7 +44,7 @@ export async function login (preferences: Preferences, saved: unknown, backgroun
     return session
   }
   const redirect = getOptString(body, 'object.redirectUrl')
-  console.assert(getOptNumber(body, 'result') === 33 && redirect != null, 'Unknown bank authorization state')
+  console.assert(getOptNumber(body, 'result') === 33 && redirect != null, 'Unknown bank authorization state', summarizeLoginInfo(body))
   // Opening the bank-provided SSO authorization URL is still hot auth when
   // saved cookies exist. Do not ask for credentials until a login form proves
   // that this supported silent path cannot restore the bank session.
@@ -57,7 +57,7 @@ export async function login (preferences: Preferences, saved: unknown, backgroun
     console.assert(forms.length === 0, 'Unsupported bank SSO interaction form')
     response = await loginInfo(session, { fingerprint: session.fingerprint })
     body = readJson(response)
-    console.assert(getOptNumber(body, 'response.result') === 0 && (session.cookieHeader !== '' || (session.cookies ?? []).length > 0), 'Silent bank SSO did not confirm authorization')
+    console.assert(getOptNumber(body, 'response.result') === 0 && (session.cookieHeader !== '' || (session.cookies ?? []).length > 0), 'Silent bank SSO did not confirm authorization', summarizeLoginInfo(body))
     confirm(session)
     console.info('Levoberezhny saved SSO session restored without credentials')
     return session
@@ -121,7 +121,7 @@ export async function login (preferences: Preferences, saved: unknown, backgroun
   // The SSO callback must complete before authorization can be persisted.
   response = await loginInfo(session, { fingerprint: session.fingerprint })
   body = readJson(response)
-  console.assert(getOptNumber(body, 'response.result') === 0 && (session.cookieHeader !== '' || (session.cookies ?? []).length > 0), 'Bank login incomplete; challenge or rejection requires investigation')
+  console.assert(getOptNumber(body, 'response.result') === 0 && (session.cookieHeader !== '' || (session.cookies ?? []).length > 0), 'Bank login incomplete; challenge or rejection requires investigation', summarizeLoginInfo(body))
   confirm(session)
   return session
 }
@@ -137,13 +137,46 @@ async function loginInfo (session: Session, params: Record<string, string> = {})
 }
 
 function isLoginNotice (body: unknown): boolean {
+  // Matches single-action login warnings in the bank web client: response.result === 5
+  // steps through response.object.warnings on PROCEED and re-requests ordinary
+  // loginInfo. Reject warnings with checkboxes or choice buttons (e.g. CANCEL).
   const warnings = getOptArray(body, 'response.object.warnings')
-  const warning = warnings?.[0]
-  const buttons = getOptArray(warning, 'buttons')
-  return getOptNumber(body, 'response.result') === 5 && warnings?.length === 1 &&
-    getOptNumber(warning, 'code') === 5 && getOptString(warning, 'message') != null &&
-    get(warning, 'params') === null && buttons?.length === 1 &&
-    getOptString(buttons[0], 'type') === 'PROCEED' && getOptString(buttons[0], 'title') === 'CONTINUE'
+  if (getOptNumber(body, 'response.result') !== 5 || warnings == null || warnings.length === 0) {
+    return false
+  }
+  return warnings.every(warning => {
+    const checkboxes = get(warning, 'checkboxes')
+    const hasCheckboxes = Array.isArray(checkboxes) ? checkboxes.length > 0 : checkboxes != null
+    const buttons = getOptArray(warning, 'buttons')
+    return !hasCheckboxes && buttons?.length === 1 &&
+      getOptString(buttons[0], 'type')?.toUpperCase() === 'PROCEED'
+  })
+}
+
+function summarizeLoginInfo (body: unknown): Record<string, unknown> {
+  const warnings = getOptArray(body, 'response.object.warnings')
+  const responseObject = get(body, 'response.object')
+  const objectKeys = responseObject != null && typeof responseObject === 'object' && !Array.isArray(responseObject)
+    ? Object.keys(responseObject as Record<string, unknown>)
+    : []
+  return {
+    result: getOptNumber(body, 'result') ?? null,
+    responseResult: getOptNumber(body, 'response.result') ?? null,
+    objectKeys,
+    warnings: warnings?.map(warning => {
+      const checkboxes = get(warning, 'checkboxes')
+      return {
+        code: getOptNumber(warning, 'code') ?? null,
+        hasMessage: getOptString(warning, 'message') != null,
+        hasParams: get(warning, 'params') != null,
+        hasCheckboxes: Array.isArray(checkboxes) ? checkboxes.length > 0 : checkboxes != null,
+        buttons: (getOptArray(warning, 'buttons') ?? []).map(button => ({
+          type: getOptString(button, 'type') ?? null,
+          title: getOptString(button, 'title') ?? null
+        }))
+      }
+    }) ?? null
+  }
 }
 
 export async function fetchAccounts (session: Session, loanSync: LoanSyncOptions): Promise<BankProducts> {
