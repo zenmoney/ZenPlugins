@@ -1,5 +1,6 @@
 import fetchMock from 'fetch-mock'
 import { fetchAuthorization } from '../fetchApi'
+import { getLoginStep } from '../loginForm'
 import { ZPAPIError } from '../../../errors'
 
 const base = 'https://psl.pskb.com'
@@ -30,6 +31,31 @@ afterEach(() => {
   fetchMock.restore()
   jest.restoreAllMocks()
   jest.useRealTimers()
+})
+
+describe('Primsocbank login steps', () => {
+  it('selects the optional PIN registration skip instead of prompting for a code', () => {
+    // Bootloader V2, 2026-12-28 15:54 UTC, local primsocbank-ru probe, setup/optional
+    // after authenticate. Projected execution and named inputs only. No raw HTML was retained.
+    expect(getLoginStep('pin-register', [
+      { name: 'pin', type: 'hidden' },
+      { name: 'skip', type: 'hidden' },
+      { name: 'fsitecode', type: 'hidden' }
+    ])).toEqual({ kind: 'submit', params: { skip: 'true' } })
+  })
+
+  it('does not treat the hidden site code on the password form as an OTP', () => {
+    // Authorized 2026-12-28 Chrome HAR, entry 9. First login form projected to input names and types.
+    expect(getLoginStep(null, [
+      { name: 'fingerprint', type: 'hidden' },
+      { name: 'fsitecode', type: 'hidden' },
+      { name: 'username', type: 'text' },
+      { name: 'password', type: 'password' },
+      { name: 'rememberMe', type: 'checkbox' },
+      { name: 'credentialId', type: 'hidden' },
+      { name: 'login', type: 'submit' }
+    ])).toBeUndefined()
+  })
 })
 
 describe('[model] Primsocbank SSO completion', () => {
