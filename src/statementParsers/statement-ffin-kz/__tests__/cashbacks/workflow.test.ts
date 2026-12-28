@@ -5,6 +5,8 @@ import { readCashbackSettings } from '../../cashback-api'
 
 jest.mock('../../../parseBatch', () => ({ parseBatch: jest.fn() }))
 const { parseBatch } = jest.requireMock<jest.Mocked<typeof import('../../../parseBatch')>>('../../../parseBatch')
+const { createParser } = jest.requireActual<typeof import('../../parser')>('../../parser')
+const parseWithSetup = createParser({ allowCashbackSetup: true })
 const { parseStatements } = jest.requireActual<typeof import('../..')>('../..')
 
 // Model the merged financial result and the connection-scoped host, without interpreting a bank document.
@@ -38,6 +40,20 @@ afterEach(() => {
 })
 
 describe('[model] statement cashback setup', () => {
+  it('imports without UI or storage changes when the current month has no saved level', async () => {
+    // Standalone imports must not require a loyalty choice or record an implicit opt-out.
+    const expected = { fileDecisions, statementData: { accounts: [card], transactions: [] } }
+    await expect(parseStatements({ documents })).resolves.toEqual(expected)
+    expect(state.has('cashbackSettings')).toBe(false)
+
+    const expired = { version: 1, month: '2026-10', enabled: true, level: 'Gold', basePercent: '3', applePayPercent: '1.5', qrPercent: '2' }
+    state.set('cashbackSettings', expired)
+    await expect(parseStatements({ documents })).resolves.toEqual(expected)
+    expect(state.get('cashbackSettings')).toEqual(expired)
+    expect(readLine).not.toHaveBeenCalled()
+    expect(ZenMoney.saveData).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['1', 'Standard', '1', '0.5'],
     ['2', 'Silver', '2', '1'],
@@ -46,7 +62,7 @@ describe('[model] statement cashback setup', () => {
   ])('uses the selected %s level for the handled cards and reuses it this month', async (choice, level, basePercent, applePayPercent) => {
     // The published rates are selected by number even when another document is declined.
     readLine.mockResolvedValueOnce(choice)
-    const first = await parseStatements({ documents })
+    const first = await parseWithSetup({ documents })
     expect(first.fileDecisions).toEqual(fileDecisions)
     const payload = first.statementData?.cashbacks
     assertCashbackPayload(payload)
@@ -63,12 +79,12 @@ describe('[model] statement cashback setup', () => {
 
   it('remembers a monthly opt-out without clearing rewards and asks again next month', async () => {
     readLine.mockResolvedValueOnce('0').mockResolvedValueOnce('2')
-    const first = await parseStatements({ documents })
+    const first = await parseWithSetup({ documents })
     expect(first.statementData).toEqual({ accounts: [card], transactions: [] })
-    await expect(parseStatements({ documents })).resolves.toEqual(first)
+    await expect(parseWithSetup({ documents })).resolves.toEqual(first)
     expect(readLine).toHaveBeenCalledTimes(1)
     jest.setSystemTime(new Date('2026-11-30T19:00:00Z'))
-    const next = await parseStatements({ documents })
+    const next = await parseWithSetup({ documents })
     assertCashbackPayload(next.statementData?.cashbacks)
     expect(readLine).toHaveBeenCalledTimes(2)
     expect(readLine.mock.calls[1][0]).toContain('2026-12')
@@ -77,7 +93,7 @@ describe('[model] statement cashback setup', () => {
 
   it('retries invalid input and stops on cancellation without storing a selection', async () => {
     readLine.mockResolvedValueOnce('5').mockResolvedValueOnce(null)
-    await expect(parseStatements({ documents })).rejects.toBeInstanceOf(TemporaryError)
+    await expect(parseWithSetup({ documents })).rejects.toBeInstanceOf(TemporaryError)
     expect(alert).toHaveBeenCalledWith('Введите номер одного из предложенных вариантов.')
     expect(readLine).toHaveBeenCalledTimes(2)
     expect(state.has('cashbackSettings')).toBe(false)
@@ -86,7 +102,7 @@ describe('[model] statement cashback setup', () => {
   it('propagates unavailable UI without guessing a level or skipping the prompt for the month', async () => {
     const error = new UserInteractionError()
     readLine.mockRejectedValueOnce(error)
-    await expect(parseStatements({ documents })).rejects.toBe(error)
+    await expect(parseWithSetup({ documents })).rejects.toBe(error)
     expect(state.has('cashbackSettings')).toBe(false)
   })
 

@@ -10,7 +10,7 @@ export const scrape: ScrapeFunc<Preferences> = async args => {
   const importStatements = createStatementScraper({
     manifest,
     parseDocument,
-    parseStatements: createParser({ requireAllFiles: true, shouldScrapeCashbacks, reconfigureCashbacks }),
+    parseStatements: createParser({ requireAllFiles: true, allowCashbackSetup: true, shouldScrapeCashbacks, reconfigureCashbacks }),
     howTo: 'ffin-kz',
     emptySelection: 'Выберите один или несколько файлов в формате .pdf',
     unrecognizedFile: 'Похоже, это не выписка Freedom Bank KZ'
