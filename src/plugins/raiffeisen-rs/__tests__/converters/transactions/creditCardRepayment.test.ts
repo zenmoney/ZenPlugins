@@ -1,4 +1,4 @@
-import { AccountType, ExtendedTransaction } from '../../../../../types/zenmoney'
+import { AccountType } from '../../../../../types/zenmoney'
 import { adjustTransactions } from '../../../../../common/transactionGroupHandler'
 import { convertCardTransaction, convertTransaction } from '../../../converters'
 import { RaiffAccount } from '../../../models'
@@ -16,7 +16,6 @@ const account: RaiffAccount = {
   syncIds: ['265000000123456789', '405484******1234'],
   ProductCodeCore: '490'
 }
-const now = new Date('2026-12-02T23:00:00')
 
 describe('credit card repayment', () => {
   it('merges the current account debit and the credit card credit into one transfer', () => {
@@ -89,7 +88,7 @@ describe('credit card repayment', () => {
       CurrentBalance: null,
       CustomName: null,
       fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)
+    }, account)
 
     expect(currentAccountSide).toEqual({
       hold: false,
@@ -127,7 +126,7 @@ describe('credit card repayment', () => {
       comment: null,
       groupKeys: ['2026-12-02_9100.00_RSD']
     })
-    expect(adjustTransactions({ transactions: [currentAccountSide, cardSide as ExtendedTransaction] })).toEqual([
+    expect(adjustTransactions({ transactions: [currentAccountSide, cardSide] })).toEqual([
       {
         hold: false,
         date: new Date('2026-12-02T00:00:00'),

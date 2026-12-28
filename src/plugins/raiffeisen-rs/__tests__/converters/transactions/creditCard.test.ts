@@ -1,5 +1,5 @@
 import { AccountType } from '../../../../../types/zenmoney'
-import { convertCardTransaction } from '../../../converters'
+import { convertCardTransaction, convertCardTransactions } from '../../../converters'
 import { RaiffAccount } from '../../../models'
 
 // Source: Raiffeisen Online web DataService responses captured 2026-12-02 (requests sent without gridName, as the plugin does).
@@ -14,7 +14,6 @@ const account: RaiffAccount = {
   syncIds: ['265000000123456789', '405484******1234'],
   ProductCodeCore: '490'
 }
-const now = new Date('2026-12-02T23:00:00')
 
 describe('convertCardTransaction', () => {
   it('converts a domestic purchase', () => {
@@ -51,7 +50,7 @@ describe('convertCardTransaction', () => {
       CurrentBalance: null,
       CustomName: null,
       fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual({
+    }, account)).toEqual({
       hold: false,
       date: new Date('2026-11-16T00:00:00'),
       movements: [
@@ -105,7 +104,7 @@ describe('convertCardTransaction', () => {
       CurrentBalance: null,
       CustomName: null,
       fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual({
+    }, account)).toEqual({
       hold: false,
       date: new Date('2026-06-04T00:00:00'),
       movements: [
@@ -124,96 +123,6 @@ describe('convertCardTransaction', () => {
       },
       comment: null
     })
-  })
-  it('converts a billed installment of a purchase split by the bank', () => {
-    expect(convertCardTransaction({
-      ID: -1,
-      TransactionID: '##81#475203542736',
-      CardID: 'RBS1000000000001',
-      OriginalCurrencyCodeNumeric: 941,
-      InstallmentCurrencyCode: 'RSD',
-      InstallmentCount: 3,
-      CurrencyCodeNumeric: 941,
-      CurrencyCode: 'RSD',
-      ProcessedDate: '2026-06-20T00:00:00',
-      fwStatus: 0,
-      MaskedPan: '405484******1234',
-      CreditAmount: 0,
-      InstallmentCurrencyCodeNumeric: 941,
-      TransactionBeneficiary: 'MANGO BG BW GALE SRB BEOGRAD',
-      fwNamespace: 'SagaBG.SeP.RetailOutput',
-      OriginalCurrencyAmount: 8010,
-      InstallmentOrderNumber: '1',
-      SupplementaryMaskedPan: '405484******1234',
-      AmountTotal: null,
-      DebitAmount: 2670,
-      PreviousBalance: null,
-      Reference: '475203542736',
-      OriginalCurrencyCode: 'RSD',
-      SupplementaryCardNumber: 'RBS1000000000001',
-      Description: 'MANGO BG BW GALE SRB BEOGRAD',
-      Disputable: 102,
-      ValueDate: '2026-06-25T00:00:00',
-      TransactionType: 'POS',
-      BeneficiaryAccount: null,
-      CurrentBalance: null,
-      CustomName: null,
-      fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual({
-      hold: false,
-      date: new Date('2026-06-25T00:00:00'),
-      movements: [
-        {
-          id: '##81#475203542736',
-          account: { id: '265000000123456789RSD' },
-          invoice: null,
-          sum: -2670,
-          fee: 0
-        }
-      ],
-      merchant: {
-        fullTitle: 'MANGO BG BW GALE SRB BEOGRAD',
-        mcc: null,
-        location: null
-      },
-      comment: 'Rata 1/3, kupovina 20.06.2026, ukupno 8010.00 RSD'
-    })
-  })
-  it('skips an installment billed in the future, the card balance does not include it yet', () => {
-    expect(convertCardTransaction({
-      ID: -1,
-      TransactionID: '##81#458347668690',
-      CardID: 'RBS1000000000001',
-      OriginalCurrencyCodeNumeric: 978,
-      InstallmentCurrencyCode: 'RSD',
-      InstallmentCount: 12,
-      CurrencyCodeNumeric: 941,
-      CurrencyCode: 'RSD',
-      ProcessedDate: '2026-04-01T19:29:00',
-      fwStatus: 0,
-      MaskedPan: '405484******1234',
-      CreditAmount: 0,
-      InstallmentCurrencyCodeNumeric: 941,
-      TransactionBeneficiary: 'Prizeotel Vienna City VIE AUT Wien',
-      fwNamespace: 'SagaBG.SeP.RetailOutput',
-      OriginalCurrencyAmount: 283.5,
-      InstallmentOrderNumber: '12',
-      SupplementaryMaskedPan: '405484******1234',
-      AmountTotal: null,
-      DebitAmount: 2844.45,
-      PreviousBalance: null,
-      Reference: '458347668690',
-      OriginalCurrencyCode: 'EUR',
-      SupplementaryCardNumber: 'RBS1000000000001',
-      Description: 'Prizeotel Vienna City VIE AUT Wien',
-      Disputable: 102,
-      ValueDate: '2027-03-25T00:00:00',
-      TransactionType: 'POS',
-      BeneficiaryAccount: null,
-      CurrentBalance: null,
-      CustomName: null,
-      fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual(null)
   })
   it('converts a card insurance fee', () => {
     expect(convertCardTransaction({
@@ -249,7 +158,7 @@ describe('convertCardTransaction', () => {
       CurrentBalance: null,
       CustomName: null,
       fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual({
+    }, account)).toEqual({
       hold: false,
       date: new Date('2026-11-11T23:38:32'),
       movements: [
@@ -303,7 +212,7 @@ describe('convertCardTransaction', () => {
       CurrentBalance: null,
       CustomName: null,
       fwType: 'aoCardTurnoverPreviewApi'
-    }, account, now)).toEqual({
+    }, account)).toEqual({
       hold: false,
       date: new Date('2026-01-23T00:00:00'),
       movements: [
@@ -318,5 +227,298 @@ describe('convertCardTransaction', () => {
       merchant: null,
       comment: 'Interni nalozi'
     })
+  })
+})
+
+describe('convertCardTransactions', () => {
+  it('imports a purchase split into installments once with the full price and the purchase date', () => {
+    expect(convertCardTransactions([
+      {
+        ID: -1,
+        TransactionID: '##81#475203542744',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 941,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-06-20T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'MANGO BG BW GALE SRB BEOGRAD',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 8010,
+        InstallmentOrderNumber: '3',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2670,
+        PreviousBalance: null,
+        Reference: '475203542744',
+        OriginalCurrencyCode: 'RSD',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'MANGO BG BW GALE SRB BEOGRAD',
+        Disputable: 102,
+        ValueDate: '2026-08-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      },
+      {
+        ID: -1,
+        TransactionID: '##81#475203542741',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 941,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-06-20T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'MANGO BG BW GALE SRB BEOGRAD',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 8010,
+        InstallmentOrderNumber: '2',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2670,
+        PreviousBalance: null,
+        Reference: '475203542741',
+        OriginalCurrencyCode: 'RSD',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'MANGO BG BW GALE SRB BEOGRAD',
+        Disputable: 102,
+        ValueDate: '2026-07-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      },
+      {
+        ID: -1,
+        TransactionID: '##81#475203542736',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 941,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-06-20T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'MANGO BG BW GALE SRB BEOGRAD',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 8010,
+        InstallmentOrderNumber: '1',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2670,
+        PreviousBalance: null,
+        Reference: '475203542736',
+        OriginalCurrencyCode: 'RSD',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'MANGO BG BW GALE SRB BEOGRAD',
+        Disputable: 102,
+        ValueDate: '2026-06-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      }
+    ], account)).toEqual([
+      {
+        hold: false,
+        date: new Date('2026-06-20T00:00:00'),
+        movements: [
+          {
+            id: '##81#475203542736',
+            account: { id: '265000000123456789RSD' },
+            invoice: null,
+            sum: -8010,
+            fee: 0
+          }
+        ],
+        merchant: {
+          fullTitle: 'MANGO BG BW GALE SRB BEOGRAD',
+          mcc: null,
+          location: null
+        },
+        comment: 'Broj rata: 3'
+      }
+    ])
+  })
+  it('sums installments of a foreign purchase and keeps its original price', () => {
+    expect(convertCardTransactions([
+      {
+        ID: -1,
+        TransactionID: '##81#447684942330',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 978,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-02-06T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'Hotel at Booking.com NLD Amsterdam',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 56.55,
+        InstallmentOrderNumber: '3',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2269.14,
+        PreviousBalance: null,
+        Reference: '447684942330',
+        OriginalCurrencyCode: 'EUR',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'Hotel at Booking.com NLD Amsterdam',
+        Disputable: 102,
+        ValueDate: '2026-04-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      },
+      {
+        ID: -1,
+        TransactionID: '##81#447684942325',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 978,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-02-06T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'Hotel at Booking.com NLD Amsterdam',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 56.55,
+        InstallmentOrderNumber: '2',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2269.15,
+        PreviousBalance: null,
+        Reference: '447684942325',
+        OriginalCurrencyCode: 'EUR',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'Hotel at Booking.com NLD Amsterdam',
+        Disputable: 102,
+        ValueDate: '2026-03-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      },
+      {
+        ID: -1,
+        TransactionID: '##81#447684942312',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 978,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 3,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-02-06T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'Hotel at Booking.com NLD Amsterdam',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 56.55,
+        InstallmentOrderNumber: '1',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2269.15,
+        PreviousBalance: null,
+        Reference: '447684942312',
+        OriginalCurrencyCode: 'EUR',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'Hotel at Booking.com NLD Amsterdam',
+        Disputable: 102,
+        ValueDate: '2026-02-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      }
+    ], account)).toEqual([
+      {
+        hold: false,
+        date: new Date('2026-02-06T00:00:00'),
+        movements: [
+          {
+            id: '##81#447684942312',
+            account: { id: '265000000123456789RSD' },
+            invoice: { sum: -56.55, instrument: 'EUR' },
+            sum: -6807.44,
+            fee: 0
+          }
+        ],
+        merchant: {
+          fullTitle: 'Hotel at Booking.com NLD Amsterdam',
+          mcc: null,
+          location: null
+        },
+        comment: 'Broj rata: 3'
+      }
+    ])
+  })
+  it('skips an installment of a purchase made before the requested period', () => {
+    expect(convertCardTransactions([
+      {
+        ID: -1,
+        TransactionID: '##81#457587115852',
+        CardID: 'RBS1000000000001',
+        OriginalCurrencyCodeNumeric: 978,
+        InstallmentCurrencyCode: 'RSD',
+        InstallmentCount: 6,
+        CurrencyCodeNumeric: 941,
+        CurrencyCode: 'RSD',
+        ProcessedDate: '2026-03-28T00:00:00',
+        fwStatus: 0,
+        MaskedPan: '405484******1234',
+        CreditAmount: 0,
+        InstallmentCurrencyCodeNumeric: 941,
+        TransactionBeneficiary: 'BKG*HOTEL AT BOOKING.C NLD (888)850-3958',
+        fwNamespace: 'SagaBG.SeP.RetailOutput',
+        OriginalCurrencyAmount: 135.66,
+        InstallmentOrderNumber: '6',
+        SupplementaryMaskedPan: '405484******1234',
+        AmountTotal: null,
+        DebitAmount: 2723.01,
+        PreviousBalance: null,
+        Reference: '457587115852',
+        OriginalCurrencyCode: 'EUR',
+        SupplementaryCardNumber: 'RBS1000000000001',
+        Description: 'BKG*HOTEL AT BOOKING.C NLD (888)850-3958',
+        Disputable: 102,
+        ValueDate: '2026-09-25T00:00:00',
+        TransactionType: 'POS',
+        BeneficiaryAccount: null,
+        CurrentBalance: null,
+        CustomName: null,
+        fwType: 'aoCardTurnoverPreviewApi'
+      }
+    ], account)).toEqual([])
   })
 })

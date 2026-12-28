@@ -59,14 +59,13 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
       addDebitCardSyncIds(accounts, balances)
     }
   }
-  const now = new Date()
   for (const creditCard of creditCards) {
     accounts.push(creditCard.account)
     if (ZenMoney.isAccountSkipped(creditCard.account.id)) {
       continue
     }
     const cardTransactions = await fetchCardTransactions(creditCard.cardID, creditCard.cardType, auth, fromDate, toDate)
-    transactions.push(...convertCardTransactions(cardTransactions, creditCard.account, now))
+    transactions.push(...convertCardTransactions(cardTransactions, creditCard.account))
   }
 
   return {

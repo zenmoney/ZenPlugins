@@ -267,18 +267,7 @@ export function isCreditCard (card: Pick<CardListResponse, 'CardCategoryCode' | 
   return card.CreditCardFlag === 1
 }
 
-function formatAmount (amount: number): string {
-  return amount.toFixed(2)
-}
-
-// The turnover lists every installment of a purchase split by the bank, including those billed in the future.
-// The card balance only includes installments already billed, so future ones are skipped.
-export function convertCardTransaction (t: CardTransactionResponse, account: RaiffAccount, now: Date): ExtendedTransaction | null {
-  const isInstallment = t.InstallmentCount != null
-  const date = new Date(t.ValueDate)
-  if (isInstallment && date > now) {
-    return null
-  }
+export function convertCardTransaction (t: CardTransactionResponse, account: RaiffAccount): ExtendedTransaction {
   const amount = t.CreditAmount - t.DebitAmount
   let sum: number | null = amount
   let invoice: Amount | null = null
@@ -292,7 +281,7 @@ export function convertCardTransaction (t: CardTransactionResponse, account: Rai
   const merchantTitle = t.TransactionType === 'POS' ? t.TransactionBeneficiary ?? t.Description : t.Description
   const transaction: ExtendedTransaction = {
     hold: false,
-    date,
+    date: new Date(t.ValueDate),
     movements: [
       {
         id: t.TransactionID,
@@ -309,12 +298,9 @@ export function convertCardTransaction (t: CardTransactionResponse, account: Rai
           location: null
         }
       : null,
-    comment: isInstallment
-      ? `Rata ${t.InstallmentOrderNumber ?? ''}/${t.InstallmentCount ?? ''}, kupovina ${moment(t.ProcessedDate).format('DD.MM.YYYY')}` +
-        (t.OriginalCurrencyAmount != null && t.OriginalCurrencyCode != null ? `, ukupno ${formatAmount(t.OriginalCurrencyAmount)} ${t.OriginalCurrencyCode}` : '')
-      : t.TransactionType === 'Income' && !isRepayment
-        ? t.Description
-        : null
+    comment: t.TransactionType === 'Income' && !isRepayment
+      ? t.Description
+      : null
   }
   if (isRepayment) {
     transaction.groupKeys = [makeCardRepaymentGroupKey(t.ValueDate, t.CreditAmount - t.DebitAmount, t.CurrencyCode)]
@@ -322,10 +308,60 @@ export function convertCardTransaction (t: CardTransactionResponse, account: Rai
   return transaction
 }
 
-export function convertCardTransactions (apiTransactions: CardTransactionResponse[], account: RaiffAccount, now: Date): ExtendedTransaction[] {
-  const transactions: ExtendedTransaction[] = []
-  for (const apiTransaction of apiTransactions) {
-    const transaction = convertCardTransaction(apiTransaction, account, now)
+function groupInstallmentsByPurchase (installments: CardTransactionResponse[]): CardTransactionResponse[][] {
+  const occurrences = new Map<string, number>()
+  const purchases = new Map<string, CardTransactionResponse[]>()
+  for (const t of installments) {
+    const purchaseKey = JSON.stringify([t.ProcessedDate, t.Description, t.OriginalCurrencyAmount, t.OriginalCurrencyCode, t.InstallmentCount])
+    const installmentKey = `${purchaseKey}#${t.InstallmentOrderNumber ?? ''}`
+    const occurrence = occurrences.get(installmentKey) ?? 0
+    occurrences.set(installmentKey, occurrence + 1)
+    const key = `${purchaseKey}#${occurrence}`
+    purchases.set(key, [...purchases.get(key) ?? [], t])
+  }
+  return [...purchases.values()]
+}
+
+export function convertInstallmentPurchase (installments: CardTransactionResponse[], account: RaiffAccount): ExtendedTransaction | null {
+  const first = installments.find(t => Number(t.InstallmentOrderNumber) === 1)
+  if (first === undefined || installments.length !== first.InstallmentCount) {
+    return null
+  }
+  for (const t of installments) {
+    assert(t.CurrencyCode === account.instrument, 'unexpected installment currency', t.CurrencyCode, account.instrument)
+  }
+  const sum = Number(installments.reduce((total, t) => total + t.CreditAmount - t.DebitAmount, 0).toFixed(2))
+  const isForeign = first.OriginalCurrencyCode != null && first.OriginalCurrencyAmount != null && first.OriginalCurrencyCode !== account.instrument
+  return {
+    hold: false,
+    date: new Date(first.ProcessedDate),
+    movements: [
+      {
+        id: first.TransactionID,
+        account: { id: account.id },
+        invoice: isForeign
+          ? { sum: Math.sign(sum) * Number(first.OriginalCurrencyAmount), instrument: String(first.OriginalCurrencyCode) }
+          : null,
+        sum,
+        fee: 0
+      }
+    ],
+    merchant: {
+      fullTitle: first.TransactionBeneficiary ?? first.Description,
+      mcc: null,
+      location: null
+    },
+    comment: `Broj rata: ${first.InstallmentCount}`
+  }
+}
+
+export function convertCardTransactions (apiTransactions: CardTransactionResponse[], account: RaiffAccount): ExtendedTransaction[] {
+  const transactions = apiTransactions
+    .filter(t => t.InstallmentCount == null)
+    .map(t => convertCardTransaction(t, account))
+  const purchases = groupInstallmentsByPurchase(apiTransactions.filter(t => t.InstallmentCount != null))
+  for (const installments of purchases) {
+    const transaction = convertInstallmentPurchase(installments, account)
     if (transaction != null) {
       transactions.push(transaction)
     }
