@@ -18,6 +18,10 @@ const saved: Auth = { cookieHeader: 'SESSION=cookie-secret', fingerprint: 'model
 // Browser reqids 329/337 confirm ordinary notice -> ordinary success on Continue.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const maintenanceWarning = require('./fixtures/login-maintenance-warning.json') as { response: { result: number, object: unknown } }
+// Observed loginInfo response: Bootloader session 1eecb92d-27d9-4223-8982-7fc1382587c0,
+// 2026-12-26, event 22. Public maintenance notice omitting params, no customer/session data.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const maintenanceWarningWithoutParams = require('./fixtures/login-maintenance-warning-without-params.json') as { response: { result: number, object: unknown } }
 const ok = (object: unknown): { response: { result: number, object: unknown } } => ({ response: { result: 0, object } })
 
 afterEach(() => {
@@ -83,6 +87,174 @@ describe('[model] authorization lifecycle', () => {
     }
     expect(logs).toContain('302')
     expect(logs).toContain('/mobileService/3.0/json/loginInfo')
+  })
+
+  it('continues past the observed maintenance notice when params is omitted', async () => {
+    const debug = jest.spyOn(console, 'debug').mockImplementation(() => {})
+    fetchMock.postOnce(info, { result: 33, object: { redirectUrl: page } })
+    fetchMock.get(page, `<form id="kc-form-login" action="${action.replace(/&/g, '&amp;')}"><input type="hidden" name="fingerprint" value=""/></form>`)
+    fetchMock.post(action, { status: 302, headers: { Location: '/priv/home' } })
+    fetchMock.get(base + '/priv/home', '<html>completion</html>')
+    fetchMock.postOnce(info, maintenanceWarningWithoutParams, { overwriteRoutes: false })
+    fetchMock.postOnce(info, maintenanceWarningWithoutParams, { overwriteRoutes: false })
+    fetchMock.postOnce(info, { headers: { 'Set-Cookie': 'SESSION=completed-secret' }, body: ok({}) }, { overwriteRoutes: false })
+    const persist = jest.fn()
+    await login(preferences, undefined, false, persist)
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(fetchMock.calls(info)).toHaveLength(4)
+    const loginRequests = fetchMock.calls(info)
+    expect(loginRequests[1][1]?.headers).toHaveProperty('X-Login-Script-Request', 'true')
+    expect(loginRequests[2][1]?.headers).not.toHaveProperty('X-Login-Script-Request')
+    expect(loginRequests[3][1]?.headers).not.toHaveProperty('X-Login-Script-Request')
+    const logs = JSON.stringify(debug.mock.calls)
+    for (const secret of ['login-secret', 'password-secret', 'state-secret', 'code-secret', 'completed-secret']) {
+      expect(logs).not.toContain(secret)
+    }
+  })
+
+  it('continues past multiple single-action login warnings regardless of code, params, or button title', async () => {
+    // [model] Matches single-action warnings in the web client when no agreement checkbox is required.
+    fetchMock.postOnce(info, { result: 33, object: { redirectUrl: page } })
+    fetchMock.get(page, `<form id="kc-form-login" action="${action.replace(/&/g, '&amp;')}"></form>`)
+    fetchMock.post(action, { status: 302, headers: { Location: '/priv/home' } })
+    fetchMock.get(base + '/priv/home', '<html>completion</html>')
+    fetchMock.postOnce(info, {
+      response: {
+        result: 5,
+        object: {
+          warnings: [
+            {
+              code: 12,
+              message: 'First informational notice',
+              params: { noticeId: '1' },
+              buttons: [
+                { type: 'PROCEED', title: 'OK', titleLocale: 'Понятно' }
+              ]
+            },
+            {
+              code: 5,
+              message: 'Second informational notice',
+              buttons: [{ type: 'PROCEED', title: 'CONTINUE', titleLocale: 'Продолжить' }]
+            }
+          ]
+        }
+      }
+    }, { overwriteRoutes: false })
+    fetchMock.postOnce(info, { headers: { 'Set-Cookie': 'SESSION=completed-secret' }, body: ok({}) }, { overwriteRoutes: false })
+    const persist = jest.fn()
+    await login(preferences, undefined, false, persist)
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(fetchMock.calls(info)).toHaveLength(3)
+    expect(fetchMock.calls(info)[1][1]?.headers).toHaveProperty('X-Login-Script-Request', 'true')
+    expect(fetchMock.calls(info)[2][1]?.headers).not.toHaveProperty('X-Login-Script-Request')
+  })
+
+  it('keeps a multi-button warning with cancel and proceed choices reportable', async () => {
+    // [model] Verify choice dialogs without checkboxes never auto-proceed.
+    fetchMock.postOnce(info, { result: 33, object: { redirectUrl: page } })
+    fetchMock.get(page, `<form id="kc-form-login" action="${action.replace(/&/g, '&amp;')}"></form>`)
+    fetchMock.post(action, { status: 302, headers: { Location: '/priv/home' } })
+    fetchMock.get(base + '/priv/home', '<html>completion</html>')
+    fetchMock.postOnce(info, {
+      response: {
+        result: 5,
+        object: {
+          warnings: [
+            {
+              code: 5,
+              message: 'Choice notice',
+              buttons: [
+                { type: 'CANCEL', title: 'CANCEL', titleLocale: 'Отмена' },
+                { type: 'PROCEED', title: 'OK', titleLocale: 'Принять' }
+              ]
+            }
+          ]
+        }
+      }
+    }, { overwriteRoutes: false })
+    const persist = jest.fn()
+    const error = await login(preferences, undefined, false, persist).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(ZPAPIError)
+    expect(fetchMock.calls(info)).toHaveLength(2)
+    expect(persist).not.toHaveBeenCalled()
+    const message = (error as Error).message
+    expect(message).toContain('hasCheckboxes: false')
+    expect(message).toContain('CANCEL')
+    expect(message).toContain('PROCEED')
+  })
+
+  it('keeps a warning requiring agreement checkboxes reportable and includes only sanitized loginInfo metadata', async () => {
+    // [model] Verify warnings with checkboxes never auto-proceed and assertions exclude secrets/PII.
+    fetchMock.postOnce(info, { result: 33, object: { redirectUrl: page } })
+    fetchMock.get(page, `<form id="kc-form-login" action="${action.replace(/&/g, '&amp;')}"></form>`)
+    fetchMock.post(action, { status: 302, headers: { Location: '/priv/home' } })
+    fetchMock.get(base + '/priv/home', '<html>completion</html>')
+    fetchMock.postOnce(info, {
+      response: {
+        result: 5,
+        object: {
+          user: { phone: '+79001234567' },
+          session: 'session-secret',
+          warnings: [
+            {
+              code: 5,
+              message: 'Customer-name-secret +79001234567',
+              params: { token: 'param-secret' },
+              checkboxes: [{ label: 'Customer-agreement-secret' }],
+              buttons: [{ type: 'PROCEED', title: 'CONTINUE', titleLocale: 'Продолжить' }]
+            }
+          ]
+        }
+      }
+    }, { overwriteRoutes: false })
+    const persist = jest.fn()
+    const error = await login(preferences, undefined, false, persist).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(ZPAPIError)
+    expect(fetchMock.calls(info)).toHaveLength(2)
+    expect(persist).not.toHaveBeenCalled()
+    const message = (error as Error).message
+    expect(message).toContain('Bank login incomplete')
+    expect(message).toContain('responseResult: 5')
+    expect(message).toContain('hasCheckboxes: true')
+    expect(message).toContain('hasMessage: true')
+    expect(message).toContain('hasParams: true')
+    expect(message).toContain('PROCEED')
+    for (const secret of ['Customer-agreement-secret', 'Customer-name-secret', '+79001234567', 'param-secret', 'session-secret']) {
+      expect(message).not.toContain(secret)
+    }
+  })
+
+  it('keeps a blocking warning without a proceed button reportable', async () => {
+    // [model] Verify non-proceedable result=5 warnings stop without retrying loginInfo.
+    fetchMock.postOnce(info, { result: 33, object: { redirectUrl: page } })
+    fetchMock.get(page, `<form id="kc-form-login" action="${action.replace(/&/g, '&amp;')}"></form>`)
+    fetchMock.post(action, { status: 302, headers: { Location: '/priv/home' } })
+    fetchMock.get(base + '/priv/home', '<html>completion</html>')
+    fetchMock.postOnce(info, {
+      response: {
+        result: 5,
+        object: {
+          warnings: [
+            {
+              code: 5,
+              message: 'Blocking notice',
+              buttons: [{ type: 'CANCEL', title: 'CLOSE', titleLocale: 'Закрыть' }]
+            }
+          ]
+        }
+      }
+    }, { overwriteRoutes: false })
+    const persist = jest.fn()
+    const error = await login(preferences, undefined, false, persist).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(ZPAPIError)
+    expect(fetchMock.calls(info)).toHaveLength(2)
+    expect(persist).not.toHaveBeenCalled()
+    const message = (error as Error).message
+    expect(message).toContain('hasCheckboxes: false')
+    expect(message).toContain('CANCEL')
   })
 
   it('does not start cold login or persist auth when the observed notice repeats', async () => {
