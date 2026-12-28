@@ -1,6 +1,7 @@
 import { fetch, FetchResponse } from '../../common/network'
 import { InvalidLoginOrPasswordError, InvalidOtpCodeError, InvalidPreferencesError, TemporaryError, TemporaryUnavailableError } from '../../errors'
 import { Auth, Preferences, Product, ProductKind, Session } from './models'
+import { getLoginStep } from './loginForm'
 import { getArray, getNumber, getOptArray, getOptNumber, getOptString } from '../../types/get'
 import { generateRandomString, generateUUID } from '../../common/utils'
 
@@ -155,35 +156,25 @@ function extractFormAction (html: string): string | undefined {
   return formMatch == null ? undefined : decodeHtmlEntities(formMatch[1])
 }
 
-function extractHiddenFormFields (html: string): Record<string, string> {
-  const fields: Record<string, string> = {}
+function extractFormInputs (html: string): Array<{ name: string, type: string, value: string }> {
+  const inputs = []
   const inputRegex = /<input\b[^>]*>/gi
   let match: RegExpExecArray | null
   while ((match = inputRegex.exec(html)) != null) {
     const input = match[0]
-    if (!/\btype=["']hidden["']/i.test(input)) {
-      continue
-    }
-    const name = /\bname=["']([^"']+)["']/i.exec(input)?.[1]
+    const name = /\sname\s*=\s*["']([^"']+)["']/i.exec(input)?.[1]
     if (name == null || name === '') {
       continue
     }
-    const value = /\bvalue=["']([^"']*)["']/i.exec(input)?.[1] ?? ''
-    fields[decodeHtmlEntities(name)] = decodeHtmlEntities(value)
+    const type = /\stype\s*=\s*["']?([\w-]+)/i.exec(input)?.[1]?.toLowerCase() ?? 'text'
+    const value = /\svalue\s*=\s*["']([^"']*)["']/i.exec(input)?.[1] ?? ''
+    inputs.push({ name: decodeHtmlEntities(name), type, value: decodeHtmlEntities(value) })
   }
-  return fields
+  return inputs
 }
 
-function findOtpFieldName (html: string): string | undefined {
-  const candidates = ['otp', 'code', 'smsCode', 'sms_code', 'totp', 'token', 'verificationCode', 'verify_code']
-  for (const candidate of candidates) {
-    const pattern = new RegExp(`<input\\b[^>]*\\bname=["']${candidate}["'][^>]*>`, 'i')
-    if (pattern.test(html)) {
-      return candidate
-    }
-  }
-  const namedInput = /<input\b[^>]*\bname=["']([^"']*(?:otp|code|sms|totp|token)[^"']*)["'][^>]*>/i.exec(html)
-  return namedInput == null ? undefined : decodeHtmlEntities(namedInput[1])
+function hiddenFormFields (inputs: ReturnType<typeof extractFormInputs>): Record<string, string> {
+  return Object.fromEntries(inputs.filter(input => input.type === 'hidden').map(input => [input.name, input.value]))
 }
 
 function assertNoLoginError (html: string): void {
@@ -272,16 +263,8 @@ async function completeLoginFlow (response: FetchResponse, session: LoginFlowSes
     const html = getTextBody(response)
     assertNoLoginError(html)
     const action = extractFormAction(html)
-    if (action != null && new URL(action, response.url).searchParams.get('execution') === 'custom-webauthn-register' && /<input\b[^>]*\bname=["']skip["']/i.test(html)) {
-      // The bank offers optional passkey registration; its "Later" button submits skip=true.
-      response = await submitLoginForm(resolveRedirectUrl(action, response.url), session, {
-        ...extractHiddenFormFields(html),
-        skip: 'true'
-      })
-      continue
-    }
-    const otpFieldName = findOtpFieldName(html)
-    if (otpFieldName == null) {
+    if (action == null) {
+      assert(!/<form\b/i.test(html), 'Missing Primsocbank login form action')
       // /login/index.js completes the SSO callback with this request before opening accounts.
       const completion = await fetchWithLoginCookies(`${mobileJsonUrl}/loginInfo`, session, {
         method: 'POST',
@@ -296,17 +279,26 @@ async function completeLoginFlow (response: FetchResponse, session: LoginFlowSes
         fingerprint: session.fingerprint
       }
     }
-    if (action == null) {
-      throw new TemporaryUnavailableError()
+    const target = new URL(action, response.url)
+    assert(target.origin === bankBaseUrl, 'Unexpected Primsocbank login form action')
+    const form = html.match(/<form\b[^>]*>[\s\S]*?<\/form\s*>/gi)?.find(form => extractFormAction(form) === action)
+    assert(form != null, 'Incomplete Primsocbank login form')
+    const inputs = extractFormInputs(form)
+    const step = getLoginStep(target.searchParams.get('execution'), inputs)
+    assert(step != null, 'Unexpected Primsocbank login form')
+    const fields = hiddenFormFields(inputs)
+    if (step.kind === 'submit') {
+      response = await submitLoginForm(target.toString(), session, { ...fields, ...step.params })
+      continue
     }
     const otpCode = await ZenMoney.readLine('Введите код из SMS/Push для входа в ПСКБ', { inputType: 'number' })
     if (otpCode == null || otpCode.trim() === '') {
       throw new InvalidOtpCodeError()
     }
-    response = await submitLoginForm(action, session, {
-      ...extractHiddenFormFields(html),
+    response = await submitLoginForm(target.toString(), session, {
+      ...fields,
       fingerprint: session.fingerprint,
-      [otpFieldName]: otpCode.trim()
+      [step.field]: otpCode.trim()
     })
   }
   throw new TemporaryUnavailableError()
@@ -457,7 +449,7 @@ export async function fetchAuthorization (preferences: Preferences, fingerprint?
   }
 
   const response = await submitLoginForm(action, loginFlowSession, {
-    ...extractHiddenFormFields(loginPage),
+    ...hiddenFormFields(extractFormInputs(loginPage)),
     fingerprint: loginFlowSession.fingerprint,
     username: preferences.login.trim(),
     password: preferences.password,
