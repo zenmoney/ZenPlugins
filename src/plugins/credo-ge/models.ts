@@ -3,6 +3,9 @@ import { AccountOrCard } from '../../types/zenmoney'
 // Stored in persistent storage
 export interface Auth {
   accessToken: string
+  refreshToken?: string
+  webDeviceId?: string
+  registrationComplete?: boolean
 }
 
 /*
@@ -76,6 +79,7 @@ export interface Session {
 export interface Preferences {
   login: string
   password: string
+  trustWebDevice?: boolean
 }
 
 export interface Product {
@@ -94,14 +98,6 @@ export enum LanguageType {
   georgian = 'Georgian'
 }
 
-export enum State {
-  ok = 'Ok'
-}
-
-export enum AuthStatus {
-  pending = 'Pending'
-}
-
 export interface AuthInitiatePayload {
   username: string
   password: string
@@ -111,108 +107,19 @@ export interface AuthInitiatePayload {
   loggedInWith: number | string
   deviceName: string
   languageType: string // LanguageType capitalized
-  WebDevicePublicId?: string
+  WebDevicePublicId: string
   deviceOs?: string
   deviceOsVersion?: string
-  deviceScreenSize?: string
+  deviceScreenSize: string
   userAgent?: string
   deviceType?: string
   deviceModel?: string
   deviceLanguage?: string
 }
 
-export interface AuthResponse {
-  data: object
-  message: string | null
-  detailedMessage: string | null
-  externalState: State
-  state: State
-  errorCode: number | null
-  validationErrors: string | null
-  isAuth: boolean
-}
-
-export interface AuthInitiateResponseData {
-  operationId: string
-  requires2FA: boolean
-  requiresAuthentification: boolean
-  status: AuthStatus
-  operationData: string | null
-}
-
-export interface AuthInitiateResponse extends AuthResponse {
-  data: AuthInitiateResponseData
-}
-
-export interface AuthUserPublicInfoRequest {
-  username: string
-}
-
-export interface AuthUserResponseData {
-  user_id: number
-  name: string
-  avatarImage: string | null
-  mobile: string
-}
-
-export interface AuthUserPublicInfoResponse extends AuthResponse {
-  data: AuthUserResponseData
-}
-
-export interface AuthOperationSendChallengeResponse {
-  data: {
-    operationSendChallenge: boolean
-  }
-}
-
-export interface AuthConfirmResponseData {
-  operationId: string | null
-  approvalId: number
-  triesLeft: number
-  operationData: {
-    name: string
-    avatarImage: string | null
-    mobile: string
-    token: string
-    refreshToken: string
-    userId: number
-    deviceHistoryId: string
-  }
-  status: string /* Pending */
-}
-
-export interface AuthConfirmResponse extends AuthResponse {
-  data: AuthConfirmResponseData
-}
-
-export interface IpifyResponse {
-  ip: string
-}
-
 export enum OperationStatus {
   pending = 'PENDING',
   approved = 'APPROVED'
-}
-
-export interface InitiateAddBindedDeviceResponse {
-  data: {
-    initiateAddBindedDevice: {
-      operationId: string
-      status: OperationStatus
-      requires2FA: boolean
-      requiresAuthentification: boolean
-    }
-  }
-}
-
-export interface BindDeviceConfirmResponse {
-  data: {
-    operationConfirm: {
-      operationId: string
-      operationData: string | null
-      status: OperationStatus
-    }
-  }
 }
 
 export enum AccountType {

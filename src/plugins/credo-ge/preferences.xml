@@ -20,6 +20,13 @@
         negativeButtonText="Cancel"
         summary="||***********"
     />
+    <CheckBoxPreference
+        key="trustWebDevice"
+        title="Register ZenPlugins as a trusted device"
+        checked="true"
+        summaryOn="Confirm once by SMS to allow future sign-ins without a code. To revoke trust, remove ZenPlugins in MyCredo."
+        summaryOff="Confirm once by SMS to allow future sign-ins without a code. To revoke trust, remove ZenPlugins in MyCredo."
+    />
     <EditTextPreference
         key="startDate"
         obligatory="true"

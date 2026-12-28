@@ -1,16 +1,26 @@
 import { Account, ExtendedTransaction, ScrapeFunc, Transaction } from '../../types/zenmoney'
-import { fetchAccounts, fetchTransactions, login } from './api'
+import { registerWebDevice, fetchAccounts, fetchTransactions, login } from './api'
 import { fetchCards, fetchDeposits, fetchLoans, fetchBlockedTransactions, getTransactionDetail } from './fetchApi'
 import { convertAccounts, convertTransaction, getAccountNumberToAccountMapping, mergeForeignCurrencyPairs } from './converters'
 import { Auth, Preferences, Transaction as CredoTransaction } from './models'
+import { adjustTransactions } from '../../common/transactionGroupHandler'
 import { getOptNumber } from '../../types/get'
 import { deduplicateTransactions } from './deduplicateTransactions'
 
-export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, toDate }) => {
-  toDate = toDate ?? new Date()
-  const session = await login(preferences, ZenMoney.getData('auth') as Auth | undefined)
-  ZenMoney.setData('auth', session.auth)
+function saveAuth (auth: Auth): void {
+  ZenMoney.setData('auth', auth)
   ZenMoney.saveData()
+}
+
+export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, isInBackground }) => {
+  ZenMoney.locale = 'en'
+  const saved = ZenMoney.getData('auth')
+  const session = await login(preferences, saved, isInBackground, ZenMoney.getData('deviceId'))
+  if (session.auth !== saved) saveAuth(session.auth)
+  if (!isInBackground && preferences.trustWebDevice !== false) {
+    const registered = await registerWebDevice(session)
+    if (registered !== undefined) saveAuth(registered)
+  }
 
   const transactions: Array<{ apiTransaction: CredoTransaction, transaction: ExtendedTransaction }> = []
 
@@ -65,5 +75,5 @@ export const scrape: ScrapeFunc<Preferences> = async ({ preferences, fromDate, t
 
   const deduplicatedTransactions: Transaction[] = deduplicateTransactions(transactions)
 
-  return { accounts, transactions: mergeForeignCurrencyPairs(deduplicatedTransactions) }
+  return { accounts, transactions: adjustTransactions({ transactions: mergeForeignCurrencyPairs(deduplicatedTransactions) }) }
 }
