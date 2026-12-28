@@ -17,8 +17,10 @@ const idenfy = { url: 'https://face.authentication.idenfy.com/?token=model-face-
 // Model browser lifecycle only. User dismissal never establishes bank success.
 describe('ZEN.COM iDenfy browser lifecycle [model]', () => {
   let events: EventEmitter
+  let launchAction: unknown
   beforeEach(() => {
     jest.resetAllMocks()
+    launchAction = undefined
     events = new EventEmitter()
     mockCreate.mockReturnValue(mockView)
     mockPolicy.mockImplementation((policy: unknown) => policy)
@@ -27,7 +29,7 @@ describe('ZEN.COM iDenfy browser lifecycle [model]', () => {
     mockView.goto.mockImplementation(async () => { events.emit('close') })
     mockView.setContent.mockImplementation(async () => {
       const policy = mockView.navigationPolicy as unknown as WebViewNavigationPolicy
-      await policy({ url: 'https://face.authentication.idenfy.com/?token=model-face-token', method: 'GET', headers: {}, source: 'webView' })
+      launchAction = await policy({ url: 'https://face.authentication.idenfy.com/?token=model-face-token', method: 'GET', headers: {}, source: 'webView' })
       events.emit('close')
     })
   })
@@ -41,7 +43,7 @@ describe('ZEN.COM iDenfy browser lifecycle [model]', () => {
     expect(mockView.setContent).toHaveBeenCalledWith(expect.stringContaining('href="https://face.authentication.idenfy.com/?token=model-face-token"'), expect.objectContaining({ baseURL: 'https://face.authentication.idenfy.com/' }))
     expect(mockView.goto).not.toHaveBeenCalled()
     const policy = mockView.navigationPolicy as unknown as WebViewNavigationPolicy
-    await expect(Promise.resolve(policy({ url: 'https://face.authentication.idenfy.com/?token=model-face-token', method: 'GET', headers: {}, source: 'webView' }))).resolves.toBe(2)
+    expect(launchAction).toBe(2)
     expect(policy({ url: 'https://example.test/?token=model-face-token', method: 'GET', headers: {}, source: 'webView' })).toBe(true)
     expect(policy({ url: 'https://face.authentication.idenfy.com/?token=another-token', method: 'GET', headers: {}, source: 'webView' })).toBe(true)
     expect(mockPolicy).toHaveBeenCalledWith(expect.any(Function), { sanitizeRequestLog: { url: expect.any(Function), headers: headerMask } })
@@ -94,6 +96,18 @@ describe('ZEN.COM iDenfy browser lifecycle [model]', () => {
     const logs = JSON.stringify(debug.mock.calls)
     expect(logs).not.toContain('model-veriff-token')
     expect(logs).toContain('eu.veriff.com')
+  })
+  it('requests the external browser once when the session page navigation repeats', async () => {
+    const veriff = { url: 'https://eu.veriff.com/v/model-veriff-token', secret: 'model-veriff-token' }
+    const actions: unknown[] = []
+    mockView.setContent.mockImplementation(async () => {
+      const policy = mockView.navigationPolicy as unknown as WebViewNavigationPolicy
+      actions.push(await policy({ url: veriff.url, method: 'GET', headers: {}, source: 'webView' }))
+      actions.push(await policy({ url: veriff.url, method: 'GET', headers: {}, source: 'webView' }))
+      events.emit('close')
+    })
+    await presentFaceVerification(veriff, false)
+    expect(actions).toEqual([2, true])
   })
   it('does not progress when the launcher is dismissed before opening verification', async () => {
     mockView.setContent.mockImplementation(async () => { events.emit('close') })
