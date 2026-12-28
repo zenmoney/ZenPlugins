@@ -51,3 +51,5 @@ it('[model] keeps the primary account identifier when a secondary card identifie
     global.ZenMoney = original
   }
 })
+
+export {}
