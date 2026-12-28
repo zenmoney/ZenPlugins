@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<provider>
+    <id>belorusneft-by</id>
+    <company>0</company>
+    <description>Синхронизация кошелька приложения «АЗС + Malanka»: баланс, пополнения и оплаченные из кошелька зарядки. Вход по номеру телефона и коду из SMS.</description>
+    <codeRequired>false</codeRequired>
+</provider>
