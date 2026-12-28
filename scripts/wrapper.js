@@ -2,14 +2,19 @@ const { spawn, spawnSync } = require('child_process')
 const os = require('os')
 const { resolveFromRoot, resolvePluginSelection, expandPluginArguments } = require('./pathResolvers')
 
-const spawnOptions = {
-  env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${Math.floor(os.totalmem() / (1024 * 1024))}` },
-  stdio: 'inherit',
-  shell: process.platform === 'win32'
+function getSpawnOptions (command) {
+  const name = getCommandName(command)
+  const env = { ...process.env }
+  if (name === 'webpack') {
+    env.NODE_OPTIONS = `--max-old-space-size=${Math.floor(os.totalmem() / (1024 * 1024))}`
+  } else if (name === 'ts-standard' && !env.XDG_CACHE_HOME) {
+    env.XDG_CACHE_HOME = resolveFromRoot('node_modules/.cache')
+  }
+  return { env, stdio: 'inherit', shell: process.platform === 'win32' }
 }
 
 function runCommandSync (command, args) {
-  const result = spawnSync(command, args, spawnOptions)
+  const result = spawnSync(command, args, getSpawnOptions(command))
 
   if (result.error) {
     console.error(`Failed to start command "${command}":`, result.error.message)
@@ -58,7 +63,7 @@ function runParallelBuilds (jobs) {
     while (runningChildren.size < parallelism && nextIndex < jobs.length) {
       const { name: pluginName, command, args: childArgs } = jobs[nextIndex++]
       console.log(`[${pluginName}] build started`)
-      const child = spawn(command, childArgs, spawnOptions)
+      const child = spawn(command, childArgs, getSpawnOptions(command))
       let childErrorMessage = null
       runningChildren.add(child)
 

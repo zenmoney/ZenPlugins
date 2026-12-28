@@ -107,6 +107,11 @@
     "test:playwright": "playwright test --config=scripts/playwright.config.ts"
   },
   "jest": {
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/scripts"
+    ],
+    "maxWorkers": 4,
     "collectCoverageFrom": [
       "src/**/*.js",
       "src/**/*.ts"
