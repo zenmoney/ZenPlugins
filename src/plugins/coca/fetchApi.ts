@@ -29,9 +29,7 @@ async function request (url: string, headers: Record<string, string>, body?: obj
 
 function privyHeaders (): Record<string, string> {
   const headers: Record<string, string> = { 'privy-app-id': appId, 'privy-client': 'react-auth:3.51.3' }
-  // The debug proxy forwards only explicit headers. Keep the runner's actual origin.
-  const origin = globalThis.location?.origin
-  if (origin === 'http://localhost:3000') headers.Origin = origin
+  headers.Origin = 'http://localhost:3000'
   return headers
 }
 

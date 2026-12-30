@@ -29,7 +29,7 @@ describe('[model] COCA authentication and request boundaries', () => {
   })
 
   // The local proxy forwards only headers supplied explicitly by the plugin.
-  it('forwards the localhost origin for the matching development runner', async () => {
+  it('keeps the configured localhost origin across runtime origins', async () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'location')
     const origin = 'http://localhost:3000'
     Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin } })
@@ -46,7 +46,7 @@ describe('[model] COCA authentication and request boundaries', () => {
       expect(fetchMock.lastOptions()?.headers).toMatchObject({ Origin: origin })
       Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'http://localhost:18167' } })
       await refresh(session)
-      expect(fetchMock.lastOptions()?.headers).not.toHaveProperty('Origin')
+      expect(fetchMock.lastOptions()?.headers).toMatchObject({ Origin: origin })
     } finally {
       if (original == null) Reflect.deleteProperty(globalThis, 'location')
       else Object.defineProperty(globalThis, 'location', original)
