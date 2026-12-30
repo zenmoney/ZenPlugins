@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen>
+    <EditTextPreference
+        key="email"
+        inputType="textEmailAddress"
+        title="COCA email"
+        dialogTitle="COCA email"
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|For Banking sync. Leave blank for a new crypto-only connection.|********"
+    />
+    <EditTextPreference
+        key="ethereum"
+        title="Ethereum · USDT and USDC"
+        dialogTitle="Ethereum receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Ethereum. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="base"
+        title="Base · USDT and USDC"
+        dialogTitle="Base receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Base. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="arbitrum"
+        title="Arbitrum · USDT and USDC"
+        dialogTitle="Arbitrum receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Arbitrum. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="polygon"
+        title="Polygon · USDT and USDC"
+        dialogTitle="Polygon receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Polygon. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="bsc"
+        title="BNB Smart Chain · USDT and USDC"
+        dialogTitle="BNB Smart Chain receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on BNB Smart Chain. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="avalanche"
+        title="Avalanche C-Chain · USDT and USDC"
+        dialogTitle="Avalanche C-Chain receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Avalanche C-Chain. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="solana"
+        title="Solana · USDT and USDC"
+        dialogTitle="Solana receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on Solana. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="tron"
+        title="TRON · USDT"
+        dialogTitle="TRON receive address"
+        dialogMessage="Paste a public address from COCA Crypto → Receive on TRON. Separate multiple addresses with commas. Never enter private keys or recovery words."
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|Optional public receive address|********"
+    />
+    <EditTextPreference
+        key="startDate"
+        obligatory="true"
+        inputType="date"
+        title="From what date to load transactions"
+        defaultValue="2018-01-01T00:00:00.000Z"
+        dialogTitle="From what date to load transactions"
+        positiveButtonText="OK"
+        negativeButtonText="Cancel"
+        summary="|startDate|{@s}"
+    />
+</PreferenceScreen>

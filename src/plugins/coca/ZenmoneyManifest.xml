@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<provider>
+    <id>coca</id>
+    <company>0</company>
+    <description>
+        Banking syncs balances and activity using your COCA email and code. Zenmoney saves a general login session for read-only use.
+        COCA USD and COCA EUR show the unified banking balances. COCA Crypto combines USDT, USDC, CBBTC and WETH at COCA’s USD values.
+        Add public addresses from COCA Crypto → Receive to include additional USDT and USDC at 1 USD per token. Leave email blank on a new connection to track only crypto.
+        Never enter recovery words or private keys.
+        PublicNode, Solana or TronGrid will see the corresponding address. Crypto transaction history is excluded.
+    </description>
+    <codeRequired>false</codeRequired>
+</provider>
