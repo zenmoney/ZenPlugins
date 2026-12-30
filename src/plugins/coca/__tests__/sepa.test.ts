@@ -3,9 +3,9 @@ import { convertTransactions } from '../converters'
 
 // Wirex published v2 feed response, https://docs.wirexapp.com/docs/retail-activity-history
 // Complete activity with anonymized parties. This is not a live COCA capture.
-it('includes a SEPA credit at both date boundaries', () => {
+it('skips a SEPA credit only when its account is unavailable and includes both date boundaries', () => {
   const date = new Date('2026-07-01T10:02:49.000Z')
-  expect(convertTransactions([
+  const activities = [
     {
       id: 'beedaf4f-d0de-48ee-8bdf-c6c624af90ef',
       user_address: '0x0000000000000000000000000000000000000001',
@@ -112,7 +112,15 @@ it('includes a SEPA credit at both date boundaries', () => {
         }
       ]
     }
-  ], [{ id: 'eur', title: 'COCA EUR', instrument: 'EUR', type: AccountType.checking, syncIds: ['eur'] }], date, date)).toEqual([{
+  ]
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(convertTransactions(activities, [], date, date)).toEqual([])
+    expect(warn.mock.calls).toEqual([['COCA skipped operation', 'Missing COCA movement account']])
+  } finally {
+    warn.mockRestore()
+  }
+  expect(convertTransactions(activities, [{ id: 'eur', title: 'COCA EUR', instrument: 'EUR', type: AccountType.checking, syncIds: ['eur'] }], date, date)).toEqual([{
     date,
     hold: false,
     movements: [

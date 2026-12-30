@@ -5,6 +5,7 @@ import { scrape } from '../index'
 import { convertCryptoAccount, walletBalances } from '../cryptoBalances'
 import type { WalletResult } from '../wallets'
 import { walletSettings } from '../api'
+import { readRecord, UnsupportedRecord } from '../records'
 
 // PublicNode eth_call balanceOf replies observed on 2026-12-30 for the public Ethereum USDC
 // contract address. These are public contract balances, not customer data or COCA login fixtures.
@@ -107,6 +108,26 @@ describe('COCA public stablecoin accounts', () => {
       instrument: 'USD',
       balance: 0
     })
+  })
+
+  // A record-level failure must not discard adjacent balances or mask unrelated failures.
+  it('[model] excludes only an unsupported balance from the USD total and logs its reason', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const balances = [50, null, 50].map(value => readRecord('balance', () => {
+      if (value == null) throw new UnsupportedRecord('Missing USD valuation')
+      return value
+    }) ?? 0)
+    expect(convertCryptoAccount(0, balances.map(USDT => ({ USDT })))).toEqual({
+      id: 'crypto-USD',
+      syncIds: ['crypto-USD'],
+      title: 'COCA Crypto',
+      type: AccountType.checking,
+      instrument: 'USD',
+      balance: 100
+    })
+    const failure = new Error('Unexpected error')
+    expect(() => readRecord('balance', () => { throw failure })).toThrow(failure)
+    expect(warn.mock.calls).toEqual([['COCA skipped balance', 'Missing USD valuation']])
   })
 
   // Only public addresses should leave the settings boundary.

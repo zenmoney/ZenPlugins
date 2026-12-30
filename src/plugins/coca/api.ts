@@ -89,7 +89,10 @@ export async function fetchTransactions (token: string, params: FetchParams): Pr
     const before = records.size
     for (const item of data) {
       const id = getOptString(item, 'id')
-      if (!present(id)) throw new Error('Missing COCA activity ID')
+      if (!present(id) || id.trim() === '') {
+        console.warn('COCA skipped activity', 'Missing COCA activity ID')
+        continue
+      }
       if (!records.has(id)) records.set(id, item)
     }
     if (data.length < size) return Array.from(records.values())

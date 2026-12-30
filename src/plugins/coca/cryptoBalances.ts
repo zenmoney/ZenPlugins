@@ -1,13 +1,14 @@
 import get, { getOptArray, getOptString } from '../../types/get'
 import { AccountOrCard, AccountType } from '../../types/zenmoney'
+import { readRecord, UnsupportedRecord } from './records'
 import { networks, WalletResult } from './wallets'
 
 interface Balances { USDT: number, USDC?: number }
 
 function units (raw: unknown): number {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw new Error('Invalid stablecoin amount')
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) throw new UnsupportedRecord('Invalid stablecoin amount')
   const balance = Number(raw) / 1e6
-  if (!Number.isFinite(balance)) throw new Error('Invalid stablecoin balance')
+  if (!Number.isFinite(balance)) throw new UnsupportedRecord('Invalid stablecoin balance')
   return balance
 }
 
@@ -16,12 +17,14 @@ function solanaBalances (response: unknown, address: string): Balances {
   if (items == null || get(response, 'error') != null) throw new Error('Solana token accounts unavailable')
   const totals = { USDT: 0, USDC: 0 }
   for (const item of items) {
-    const info = get(item, 'account.data.parsed.info')
-    const mint = getOptString(info, 'mint')
-    if (mint == null || get(info, 'owner') !== address) throw new Error('Unexpected Solana token account')
-    if (mint !== networks.solana.usdt && mint !== networks.solana.usdc) continue
-    if (get(info, 'tokenAmount.decimals') !== 6) throw new Error('Unexpected Solana token decimals')
-    totals[mint === networks.solana.usdt ? 'USDT' : 'USDC'] += units(get(info, 'tokenAmount.amount'))
+    readRecord('Solana token account', () => {
+      const info = get(item, 'account.data.parsed.info')
+      const mint = getOptString(info, 'mint')
+      if (mint == null || get(info, 'owner') !== address) throw new UnsupportedRecord('Unexpected Solana token account')
+      if (mint !== networks.solana.usdt && mint !== networks.solana.usdc) return
+      if (get(info, 'tokenAmount.decimals') !== 6) throw new UnsupportedRecord('Unexpected Solana token decimals')
+      totals[mint === networks.solana.usdt ? 'USDT' : 'USDC'] += units(get(info, 'tokenAmount.amount'))
+    })
   }
   return totals
 }
@@ -31,10 +34,13 @@ function tronBalance (response: unknown): Balances {
   if (get(response, 'success') !== true || data == null || data.length > 1) throw new Error('TRON account unavailable')
   if (data.length === 0) return { USDT: 0 }
   const tokens = getOptArray(data[0], 'trc20')
-  if (tokens == null) throw new Error('Missing TRON token list')
-  const contract = networks.tron.usdt
-  const token = tokens.find(item => get(item, contract) != null)
-  return { USDT: token == null ? 0 : units(get(token, contract)) }
+  const balance = readRecord('TRON token account', () => {
+    if (tokens == null) throw new UnsupportedRecord('Missing TRON token list')
+    const contract = networks.tron.usdt
+    const token = tokens.find(item => get(item, contract) != null)
+    return token == null ? 0 : units(get(token, contract))
+  })
+  return { USDT: balance ?? 0 }
 }
 
 function evmBalances (response: unknown, decimals: number): Balances {
@@ -42,11 +48,12 @@ function evmBalances (response: unknown, decimals: number): Balances {
   const replies: unknown[] = response
   function balance (id: number): number {
     const reply = replies.find(entry => get(entry, 'id') === id)
-    const result = getOptString(reply, 'result')
-    if (result == null || !/^0x[0-9a-f]{64}$/i.test(result) || get(reply, 'error') != null) {
-      throw new Error('Invalid token balance response')
-    }
-    return parseInt(result, 16) / 10 ** decimals
+    if (reply == null || get(reply, 'error') != null) throw new Error('Token balance request failed')
+    return readRecord('EVM token balance', () => {
+      const result = getOptString(reply, 'result')
+      if (result == null || !/^0x[0-9a-f]{64}$/i.test(result)) throw new UnsupportedRecord('Invalid token balance response')
+      return parseInt(result, 16) / 10 ** decimals
+    }) ?? 0
   }
   return { USDT: balance(1), USDC: balance(2) }
 }

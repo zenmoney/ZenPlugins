@@ -4,7 +4,7 @@ import { convertAccounts } from '../converters'
 // COCA browser run, 2026-12-30, GET /v1/wallet and /v1/bank/accounts (data).
 // Customer identifiers, name, creation time and funded amount anonymized. All 25 entries retained.
 it('selects the unified banking balances and keeps SEPA details when the EUR balance is zero', () => {
-  expect(convertAccounts({
+  const products = {
     wallet: {
       wallet_address: '0x00000000000000000000000000000000000000AA',
       wallet_name: 'Main Wallet',
@@ -307,7 +307,18 @@ it('selects the unified banking balances and keeps SEPA details when the EUR bal
       },
       created_at: '2026-01-01T00:00:00.000Z'
     }]
-  })).toEqual({
+  }
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    // Replaying the same wallet rows must not create duplicate accounts or log customer data.
+    const expected = convertAccounts(products)
+    const repeated = { ...products.wallet, balances: [...products.wallet.balances, ...products.wallet.balances] }
+    expect(convertAccounts({ ...products, wallet: repeated })).toEqual(expected)
+    expect(warn.mock.calls).toContainEqual(['COCA skipped balance', 'Duplicate COCA balance'])
+  } finally {
+    warn.mockRestore()
+  }
+  expect(convertAccounts(products)).toEqual({
     accounts: [
       {
         id: '0x00000000000000000000000000000000000000aa:EUR',
