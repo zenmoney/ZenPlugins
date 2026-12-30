@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<provider>
+    <id>coca</id>
+    <company>0</company>
+    <description>
+        Sign in with your COCA email and code. Zenmoney saves a general login session for read-only access.
+        COCA USD and COCA EUR show banking balances and transactions.
+        COCA Crypto combines USDT, USDC, CBBTC and WETH from your COCA wallet using COCA’s USD valuations.
+        Crypto transaction history is excluded. Unsupported balances and transactions are skipped.
+    </description>
+    <codeRequired>false</codeRequired>
+</provider>
