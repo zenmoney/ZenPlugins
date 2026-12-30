@@ -1,4 +1,3 @@
-import { networks, Wallet } from './wallets'
 import { fetch } from '../../common/network'
 import type { Session } from './types'
 
@@ -18,7 +17,7 @@ async function request (url: string, headers: Record<string, string>, body?: obj
     body: body == null ? undefined : JSON.stringify(body),
     log: false
   })
-  console.debug('COCA', url.split('/v1/accounts/')[0], response.status)
+  console.debug('COCA', url, response.status)
   if (typeof response.body !== 'string') throw new Error('Invalid COCA response')
   try {
     return { status: response.status, body: JSON.parse(response.body) }
@@ -53,26 +52,3 @@ export const wallet = async (token: string): Reply => await request(banking + '/
 export const bankAccounts = async (token: string): Reply => await request(banking + '/v1/bank/accounts', bankHeaders(token, 8453))
 export const activity = async (token: string, chain: number, page: number, size: number): Reply =>
   await request(`${banking}/v2/activity/feed?page_number=${page}&page_size=${size}`, bankHeaders(token, chain))
-
-// Public ledger reads have no COCA headers or credentials. One request per network/address.
-export async function readWallet ({ network, address }: Wallet): Reply {
-  const config = networks[network]
-  if (network === 'tron') return await request(config.url + address, {})
-  if (network === 'solana') {
-    return await request(config.url, {}, {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'getTokenAccountsByOwner',
-      params: [
-        address,
-        { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' },
-        { encoding: 'jsonParsed', commitment: 'confirmed' }
-      ]
-    })
-  }
-  const { usdt, usdc } = networks[network]
-  const data = '0x70a08231' + address.slice(2).padStart(64, '0')
-  return await request(config.url, {}, [usdt, usdc].map((to, i) => ({
-    jsonrpc: '2.0', id: i + 1, method: 'eth_call', params: [{ to, data }, 'latest']
-  })))
-}

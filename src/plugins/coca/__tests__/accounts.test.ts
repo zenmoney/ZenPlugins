@@ -338,6 +338,13 @@ it('selects the unified banking balances and keeps SEPA details when the EUR bal
       }
     ],
     fetchParams: { chain: 8453 },
-    primaryWallet: { address: '0x00000000000000000000000000000000000000aa', balanceUsd: 0 }
+    cryptoAccount: {
+      id: 'crypto-USD',
+      syncIds: ['crypto-USD'],
+      title: 'COCA Crypto',
+      type: AccountType.checking,
+      instrument: 'USD',
+      balance: 0
+    }
   })
 })

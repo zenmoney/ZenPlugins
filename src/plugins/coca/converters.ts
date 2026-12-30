@@ -1,7 +1,7 @@
 import get, { getOptArray, getOptNumber, getOptString } from '../../types/get'
 import { readRecord, UnsupportedRecord } from './records'
 import { AccountOrCard, AccountType, Merchant, Movement, Transaction } from '../../types/zenmoney'
-import type { FetchParams, PrimaryWallet, Products } from './types'
+import type { FetchParams, Products } from './types'
 
 function required (value: unknown, path: string): string {
   const text = getOptString(value, path)?.trim()
@@ -39,7 +39,7 @@ function cryptoValue (item: unknown, symbol: string): number {
 export function convertAccounts ({ wallet, bankAccounts }: Products): {
   accounts: AccountOrCard[]
   fetchParams: FetchParams
-  primaryWallet: PrimaryWallet
+  cryptoAccount: AccountOrCard
 } {
   const address = getOptString(wallet, 'wallet_address')?.trim().toLowerCase()
   if (address == null || address === '') throw new Error('Missing COCA wallet address')
@@ -83,7 +83,13 @@ export function convertAccounts ({ wallet, bankAccounts }: Products): {
       seen.add(symbol)
     })
   }
-  return { accounts, fetchParams: { chain: 8453 }, primaryWallet: { address, balanceUsd } }
+  // Keep the balance-only wallet separate from banking USD when matching activity.
+  const id = 'crypto-USD'
+  return {
+    accounts,
+    fetchParams: { chain: 8453 },
+    cryptoAccount: { id, syncIds: [id], title: 'COCA Crypto', type: AccountType.checking, instrument: 'USD', balance: balanceUsd }
+  }
 }
 
 function merchantFor (party: unknown): Merchant | null {

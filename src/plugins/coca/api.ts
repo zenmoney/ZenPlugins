@@ -1,4 +1,3 @@
-import { networks, Network, Preferences, Wallet, WalletResult } from './wallets'
 import { ui } from '../../common/ui'
 import { InvalidOtpCodeError, InvalidPreferencesError, UserInteractionError } from '../../errors'
 import get, { getOptArray, getOptString } from '../../types/get'
@@ -98,36 +97,4 @@ export async function fetchTransactions (token: string, params: FetchParams): Pr
     if (data.length < size) return Array.from(records.values())
     if (records.size === before) throw new Error('COCA activity pagination did not advance')
   }
-}
-
-export function walletSettings (preferences: Preferences): Wallet[] {
-  const wallets: Wallet[] = []
-  for (const network of Object.keys(networks) as Network[]) {
-    const input = preferences[network]
-    if (input == null || input.trim() === '') continue
-    const base58 = network === 'tron' || network === 'solana'
-    const pattern = network === 'tron' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/ : /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-    const addresses = input.split(',').map(entry => base58 ? entry.trim() : entry.trim().toLowerCase())
-    for (const address of new Set(addresses)) {
-      if (!(base58 ? pattern : /^0x[0-9a-f]{40}$/).test(address)) {
-        throw new InvalidPreferencesError(`Enter a public ${networks[network].title} receive address from COCA Crypto.`)
-      }
-      wallets.push({ network, address })
-    }
-  }
-  return wallets
-}
-
-export function wantsBanking (email: string | undefined, saved: unknown, wallets: Wallet[]): boolean {
-  if (isSession(saved) || (email ?? '').trim() !== '') return true
-  if (wallets.length === 0) throw new InvalidPreferencesError('Enter your COCA email or a public crypto receive address.')
-  return false
-}
-
-export async function fetchWallets (wallets: Wallet[]): Promise<WalletResult[]> {
-  const results: WalletResult[] = []
-  for (const wallet of wallets) {
-    results.push({ ...wallet, response: checked(await http.readWallet(wallet), 'Crypto balance request') })
-  }
-  return results
 }

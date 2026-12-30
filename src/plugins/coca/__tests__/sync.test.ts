@@ -17,7 +17,7 @@ describe('[model] COCA shared history', () => {
     { type: AccountType.checking, title: 'First', instrument: 'USD', id: 'a', syncIds: ['a'] },
     { type: AccountType.checking, title: 'Second', instrument: 'EUR', id: 'b', syncIds: ['b'] }
   ]
-  const wallet = { type: AccountType.checking, title: 'COCA Crypto', instrument: 'USD', id: 'crypto-USD', syncIds: ['crypto-USD'], balance: 0 }
+  const wallet: AccountOrCard = { type: AccountType.checking, title: 'COCA Crypto', instrument: 'USD', id: 'crypto-USD', syncIds: ['crypto-USD'], balance: 0 }
   const saveData = jest.fn()
   const setData = jest.fn()
   const isAccountSkipped = jest.fn()
@@ -27,11 +27,9 @@ describe('[model] COCA shared history', () => {
     Object.defineProperty(globalThis, 'ZenMoney', {
       configurable: true, value: { getData: jest.fn(), setData, saveData, isAccountSkipped }
     })
-    jest.mocked(api.walletSettings).mockReturnValue([])
-    jest.mocked(api.wantsBanking).mockReturnValue(true)
     jest.mocked(api.login).mockResolvedValue('bank-session')
     jest.mocked(converters.convertAccounts).mockReturnValue({
-      accounts, fetchParams: { chain: 8453 }, primaryWallet: { address: 'base-address', balanceUsd: 0 }
+      accounts, fetchParams: { chain: 8453 }, cryptoAccount: wallet
     })
   })
 
@@ -42,19 +40,14 @@ describe('[model] COCA shared history', () => {
     expect(ZenMoney.locale).toBe('en')
   })
 
-  it('counts the primary Base address once and keeps the USD crypto account out of banking history', async () => {
-    jest.mocked(api.walletSettings).mockReturnValue([
-      { network: 'base', address: 'base-address' },
-      { network: 'ethereum', address: 'base-address' }
-    ])
+  it('uses the COCA wallet balance and keeps it out of banking history', async () => {
     jest.mocked(converters.convertAccounts).mockReturnValue({
-      accounts, fetchParams: { chain: 8453 }, primaryWallet: { address: 'base-address', balanceUsd: 50 }
+      accounts, fetchParams: { chain: 8453 }, cryptoAccount: { ...wallet, balance: 50 }
     })
-    jest.mocked(api.fetchWallets).mockResolvedValue([])
     jest.mocked(api.fetchTransactions).mockResolvedValue([])
     jest.mocked(converters.convertTransactions).mockReturnValue([])
     await expect(scrape(args)).resolves.toEqual({ accounts: [...accounts, { ...wallet, balance: 50 }], transactions: [] })
-    expect(api.fetchWallets).toHaveBeenCalledWith([{ network: 'ethereum', address: 'base-address' }])
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(1)
     expect(api.fetchTransactions).toHaveBeenCalledTimes(1)
     expect(converters.convertTransactions).toHaveBeenCalledWith([], accounts, args.fromDate, undefined)
   })

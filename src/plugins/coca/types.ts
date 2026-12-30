@@ -13,8 +13,3 @@ export interface Products {
 export interface FetchParams {
   chain: 8453
 }
-
-export interface PrimaryWallet {
-  address: string
-  balanceUsd: number
-}
