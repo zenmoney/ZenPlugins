@@ -271,6 +271,8 @@ export async function login (rawPreferences, auth, isInBackground = false) {
   }
   const preferences = validatePreferences(rawPreferences)
 
+  // A previous session can still be in the HTTP cookie jar after its token expires.
+  await ZenMoney.setCookie('m.bcc.kz', 'mbsessionid', null, { path: '/' })
   const { verified, token } = await preAuth(preferences, auth)
   if (!verified) {
     await coldAuth(token)
@@ -288,14 +290,20 @@ export async function login (rawPreferences, auth, isInBackground = false) {
 export class SessionExpiredError extends Error {}
 
 export async function withAuthRecovery (preferences, auth, action, { isInBackground = false, onAuth = () => {} } = {}, deps = { login }) {
+  const hadCachedAuth = Boolean(auth?.accessToken)
   const authenticate = async () => {
     if (isInBackground) {
       throw new UserInteractionError()
     }
+    if (hadCachedAuth) {
+      console.debug('BCC session expired, starting a new login')
+      delete auth.accessToken
+      delete auth.sessionCode
+      delete auth.mbsessionId
+    }
     await deps.login(preferences, auth)
     onAuth(auth)
   }
-  const hadCachedAuth = Boolean(auth?.accessToken)
   if (!hadCachedAuth) {
     await authenticate()
   }
@@ -305,8 +313,6 @@ export async function withAuthRecovery (preferences, auth, action, { isInBackgro
     if (!(error instanceof SessionExpiredError) || !hadCachedAuth) {
       throw error
     }
-    delete auth.accessToken
-    delete auth.sessionCode
     await authenticate()
     return await action()
   }

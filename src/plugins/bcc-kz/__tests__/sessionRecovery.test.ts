@@ -4,7 +4,7 @@ const { fetchTransactions, login, SessionExpiredError, withAuthRecovery }: {
   fetchTransactions: (auth: unknown, product: unknown, from: Date, to: Date) => Promise<unknown>
   login: (preferences: unknown, auth: unknown, isInBackground: boolean) => Promise<void>
   SessionExpiredError: new () => Error
-  withAuthRecovery: (preferences: unknown, auth: unknown, action: () => Promise<unknown>, options: { isInBackground?: boolean, onAuth?: () => void }, deps: { login: () => Promise<void> }) => Promise<unknown>
+  withAuthRecovery: (preferences: unknown, auth: unknown, action: () => Promise<unknown>, options: { isInBackground?: boolean, onAuth?: () => void }, deps?: { login: () => Promise<void> }) => Promise<unknown>
 } = jest.requireActual('../api')
 const fixture: { status: number, body: { reason: string } } = jest.requireActual('../__fixtures__/session-expired-157368.json')
 
@@ -21,6 +21,29 @@ it('recognizes the observed session expiration during a statement request', asyn
   fetchMock.get(/m\.bcc\.kz\/mb\//, { status: fixture.status, body: fixture.body })
   await expect(fetchTransactions(createAuth(), { productId: 'model-account' }, new Date('2026-10-01Z'), new Date('2026-10-08Z')))
     .rejects.toBeInstanceOf(SessionExpiredError)
+})
+
+it('removes the expired session cookie before SIGN and propagates a controller failure', async () => {
+  const auth = { ...createAuth(), mbsessionId: 'expired-cookie' }
+  const setCookie = jest.fn()
+  ;(global as { ZenMoney?: unknown }).ZenMoney = { features: {}, device: { brand: 'zenmoney', model: 'Sync' }, setCookie }
+  // bcc-kz, zenmoney_plugin_log_2026-12-31-11-50-09.log, build unknown.
+  // Only GET_EXT_STATEMENT and the following SIGN response are needed.
+  fetchMock.get(/m\.bcc\.kz\/mb\//, {
+    status: 200, body: { success: false, timeout: 'YES', reason: 'Превышено время бездействия системы' }
+  })
+  const sign = jest.fn(() => ({
+    status: 200, body: { success: false, reason: 'Ошибка определения контроллера pkg_mvc_srv.get_controller.' }
+  }))
+  fetchMock.post(/m\.bcc\.kz\/auth\//, sign)
+  const onAuth = jest.fn()
+  const statement = async (): Promise<unknown> => await fetchTransactions(auth, { productId: 'model-account' }, new Date('2026-12-15Z'), new Date('2026-12-31Z'))
+  await expect(withAuthRecovery(preferences, auth, statement, { onAuth })).rejects.toThrow('unexpected auth response')
+  expect(setCookie).toHaveBeenCalledWith('m.bcc.kz', 'mbsessionid', null, { path: '/' })
+  expect(setCookie.mock.invocationCallOrder[0]).toBeLessThan(sign.mock.invocationCallOrder[0])
+  expect(sign).toHaveBeenCalledTimes(1)
+  expect(auth).toEqual({ device: { deviceId: 'model-device' } })
+  expect(onAuth).not.toHaveBeenCalled()
 })
 
 describe('[model] session recovery invariants', () => {
