@@ -215,11 +215,14 @@ export function convertTransaction (apiTransaction: OtpTransaction, account: Acc
   const merchant = isDeposit || depositAccount != null ? null : parseMerchant(apiTransaction.title, apiTransaction.merchant)
   const bookingDate = apiTransaction.bookingDate ?? ''
   const hasMeaningfulBookingDate = bookingDate !== '' && !isPlaceholderBookingDate(bookingDate)
-  const completed = Boolean(
+  // finalFlag '1' is the bank's Reservation flag.
+  const completed = apiTransaction.finalFlag !== '1' && Boolean(
     hasMeaningfulBookingDate ||
     (apiTransaction.status != null && apiTransaction.status !== '') ||
     apiTransaction.finalFlag === '0'
   )
+  // A EUR virtual card can be held in RSD; the EUR amount is unknown until the bank posts it.
+  const isForeign = apiTransaction.currencyCode !== '' && apiTransaction.currencyCode !== account.instrument
 
   const transaction: ExtendedTransaction = {
     date: apiTransaction.date,
@@ -228,9 +231,9 @@ export function convertTransaction (apiTransaction: OtpTransaction, account: Acc
       {
         id: movementId(account.id, apiTransaction.id, apiTransaction.date),
         account: { id: account.id },
-        sum: apiTransaction.amount,
+        sum: isForeign ? null : apiTransaction.amount,
         fee: 0,
-        invoice: null
+        invoice: isForeign ? { sum: apiTransaction.amount, instrument: apiTransaction.currencyCode } : null
       }
     ],
     merchant,
