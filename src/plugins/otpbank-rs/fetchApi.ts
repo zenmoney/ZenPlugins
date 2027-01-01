@@ -1,3 +1,4 @@
+import { createDateIntervals } from '../../common/dateUtils'
 import { fetchJson, FetchOptions, FetchResponse } from '../../common/network'
 import { OtpTransaction, Preferences, Session, OtpAccount, OtpCard, Product } from './models'
 import { getCookies } from '../yettelbank-rs/helpers'
@@ -197,7 +198,18 @@ export async function fetchProductTransactions (session: Session, product: Produ
     if (product.primaryCardId == null || product.productCodeCore == null || accountType == null) {
       return []
     }
-    return await fetchCardTransactions(product.primaryCardId, product.productCodeCore, accountType, fromDate, toDate)
+    // The bank rejects long periods with Err_95400 (184 days pass, 214 fail).
+    // Intervals share their boundary day; repeated rows are merged by movement id.
+    const intervals = createDateIntervals({
+      fromDate,
+      toDate,
+      addIntervalToDate: date => moment(date).add(3, 'months').toDate()
+    })
+    const transactions: OtpTransaction[] = []
+    for (const [from, to] of intervals) {
+      transactions.push(...await fetchCardTransactions(product.primaryCardId, product.productCodeCore, accountType, from, to))
+    }
+    return transactions
   }
 
   return await fetchAccountTransactions(product, product.currencyCodeNumeric ?? getCurrencyCodeNumeric(accountCurrency), fromDate, toDate)
