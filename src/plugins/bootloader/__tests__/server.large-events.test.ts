@@ -5,6 +5,7 @@ import { createServer, request, Server, RequestListener, IncomingMessage, Server
 import get from '../../../types/get'
 
 interface App extends RequestListener {
+  get: (path: string, handler: RequestListener) => void
   use: (handler: (error: { status?: number }, req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void
 }
 
@@ -29,6 +30,10 @@ describe('[model] Bootloader large event batches', () => {
       app,
       pluginPaths: { manifest: join(__dirname, '../../example/ZenmoneyManifest.xml'), preferences: join(directory, 'preferences.json'), debugConfig },
       storageDirectory: directory
+    })
+    app.get('/index.js', (_req, res) => {
+      res.writeHead(202, { 'Content-Encoding': 'private-value' })
+      res.end('{"served":true}')
     })
     app.use((error, _req, res, _next) => {
       res.writeHead(error.status ?? 500, { 'Content-Type': 'application/json' })
@@ -58,6 +63,19 @@ describe('[model] Bootloader large event batches', () => {
       req.end(data)
     })
   }
+
+  it('passes through /index.js and logs only safe response metadata on close', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const result = await send('GET', '/index.js?token=private-query')
+      expect(result).toEqual({ status: 202, body: { served: true } })
+      expect(log.mock.calls).toEqual([['Bootloader /index.js', {
+        status: 202, encoding: 'other', outcome: 'sent', elapsedMs: expect.any(Number)
+      }]])
+    } finally {
+      log.mockRestore()
+    }
+  })
 
   it('stores a batch larger than the previous 2 MiB limit and receives the actual final result', async () => {
     const created = await send('POST', '/api/v2/sessions', {})
