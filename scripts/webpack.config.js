@@ -213,6 +213,7 @@ function generatePluginConfig (production, server, pluginPaths, outputPath) {
         ...production && {
           host: '0.0.0.0',
           port: BOOTLOADER_PORT,
+          compress: true,
           allowedHosts: 'all',
           client: false,
           hot: false,

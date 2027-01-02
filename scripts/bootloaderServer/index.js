@@ -44,6 +44,21 @@ function setupBootloaderServer ({ app, pluginPaths, storageDirectory }) {
     limit: debugConfig.bootloader.sessions.limit
   })
 
+  app.get('/index.js', (_req, res, next) => {
+    const start = process.hrtime.bigint()
+    res.once('close', () => {
+      const header = res.getHeader('Content-Encoding')
+      const encoding = header == null ? 'identity' : String(header).trim().toLowerCase()
+      console.log('Bootloader /index.js', {
+        status: res.statusCode,
+        encoding: ['identity', 'gzip', 'br', 'deflate'].includes(encoding) ? encoding : 'other',
+        outcome: res.writableFinished ? 'sent' : 'aborted',
+        elapsedMs: Number((process.hrtime.bigint() - start) / 1000000n)
+      })
+    })
+    next()
+  })
+
   app.get('/api/v2/health', (req, res) => {
     res.set('Cache-Control', 'no-store')
     res.json({
@@ -88,7 +103,9 @@ function setupBootloaderServer ({ app, pluginPaths, storageDirectory }) {
     res.json(session)
   })
 
-  app.post('/api/v2/sessions/:id/events', bodyParser.json({ limit: '2mb' }), (req, res) => {
+  // A full statement plus its console/result events can exceed 2 MiB.
+  // Keep a finite bound while accepting complete native synchronization batches.
+  app.post('/api/v2/sessions/:id/events', bodyParser.json({ limit: '16mb' }), (req, res) => {
     const events = Array.isArray(req.body) ? req.body : req.body && req.body.events
     if (!Array.isArray(events)) {
       return res.status(400).json({ error: { message: 'events must be an array' } })
