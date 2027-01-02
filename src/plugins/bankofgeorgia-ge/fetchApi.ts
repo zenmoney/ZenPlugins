@@ -393,14 +393,16 @@ async function fetchApiConnector (serviceId: string, params: Record<string, unkn
     userId: 'MOBILE',
     ...params
   }
-  const response = await fetch(`https://ibank.bog.ge/rest/rb?${qs.stringify(query)}`, {
+  const sanitizeUrl = { query: { keycloakSessionToken: true, extCustomerId: true, deviceId: true } }
+  // The login flow issues a token for the MOBILE channel. ibank.bog.ge/rest/rb serves the RIBWEB channel and rejects it
+  const response = await fetch(`https://rb-api.bog.ge/rb-middleware-api-connector?${qs.stringify(query)}`, {
     method: 'GET',
     headers: {
       'User-Agent': 'okhttp/4.5.0'
     },
     parse: JSON.parse,
-    sanitizeRequestLog: { url: { query: { keycloakSessionToken: true } } },
-    sanitizeResponseLog: { url: { query: { keycloakSessionToken: true } } }
+    sanitizeRequestLog: { url: sanitizeUrl },
+    sanitizeResponseLog: { url: sanitizeUrl }
   })
   session.requestIndex++
   return response.body
@@ -430,6 +432,7 @@ async function fetchOperationsApi (params: Record<string, unknown>,
     },
     sanitizeResponseLog: { body: true }
   })
+  assert(response.status === 200, 'cant get operations', response.status, response.body)
   session.requestIndex++
   return response.body
 }
